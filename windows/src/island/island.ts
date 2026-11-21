@@ -1163,9 +1163,6 @@ export class Island implements IslandHost {
   }
 
   private frame = (nowMs: number) => {
-      if (this.dbgPrev) this.dbgGap = Math.max(this.dbgGap, nowMs - this.dbgPrev);
-      this.dbgPrev = nowMs; this.dbgN++;
-    }
     // Compact, cursor away, only the looping avatar idle (breathe/scan/sweat/zz): ~15 fps.
     // Every presented frame costs the GPU process ~4 ms of CPU (a 720x320 transparent window), so
     // the rate is the cost. The skipped frame is a timeout, not a rAF poll: polling woke the main
