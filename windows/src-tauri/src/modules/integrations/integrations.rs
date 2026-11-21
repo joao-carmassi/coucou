@@ -77,8 +77,10 @@ pub async fn poll_once(app: AppHandle, id: &str) {
     }
 }
 
-/// Remembers the newest id per integration so an event fires once, not on every poll.
-struct Seen(Mutex<std::collections::HashMap<&'static str, String>>);
+/// Every id announced per integration, so an event fires once, not on every poll.
+/// Not only the latest: the newest item can flip back to an older one (a Vercel team
+/// that fails one poll drops its deploys from the merge), and that old one must stay quiet.
+struct Seen(Mutex<std::collections::HashMap<&'static str, std::collections::HashSet<String>>>);
 
 static SEEN: std::sync::LazyLock<Seen> =
     std::sync::LazyLock::new(|| Seen(Mutex::new(std::collections::HashMap::new())));
@@ -87,9 +89,13 @@ static SEEN: std::sync::LazyLock<Seen> =
 /// load, which only fills the card).
 fn is_new(key: &'static str, id: &str) -> bool {
     let mut map = SEEN.0.lock().unwrap();
-    match map.insert(key, id.to_string()) {
-        Some(previous) => previous != id,
-        None => false, // first poll: populate silently, like the Swift pollers
+    match map.get_mut(key) {
+        Some(ids) => ids.insert(id.to_string()),
+        None => {
+            // first poll: populate silently, like the Swift pollers
+            map.insert(key, std::collections::HashSet::from([id.to_string()]));
+            false
+        }
     }
 }
 
@@ -723,6 +729,14 @@ mod tests {
 
     fn dep(uid: &str, name: &str, state: &str, at: f64) -> Value {
         json!({ "uid": uid, "name": name, "state": state, "createdAt": at, "url": "x.vercel.app" })
+    }
+
+    #[test]
+    fn an_old_id_coming_back_stays_quiet() {
+        assert!(!is_new("test-flip", "old")); // first poll fills silently
+        assert!(is_new("test-flip", "new"));
+        assert!(!is_new("test-flip", "old")); // a team poll failed: the old deploy is newest again
+        assert!(!is_new("test-flip", "new"));
     }
 
     #[test]
