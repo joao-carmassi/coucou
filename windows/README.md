@@ -155,11 +155,6 @@ its diff) and the end of the session transcript (title and last message).
   by voice, everything is transcribed by Parakeet, your own `claude -p` writes title, summary and to-dos,
   and the note lands in `Documents\Coucou\Notas` as Markdown; the audio is then deleted. Use
   headphones (no echo cancelling). Stops by itself after 15 minutes of silence or 4 hours.
-- **Quarto do Mochi** (module `quarto`, off by default): tab **Quarto**, Mochi's room (ported from upstream
-  Coucou, art included). Mochi sleeps in bed, works at the desk while an agent works and waits at the lit door
-  when a session asks something (click the door to open it). The window is the weather of your CI and deploys
-  (sun, clouds, rain = a CI failed, storm = the last Vercel deploy failed), the plant grows with the days in a
-  row with an agent at work, and the frames show Stripe, GitHub, Vercel, n8n and Cal.com once they report.
 
 ## Integrations and keys
 
