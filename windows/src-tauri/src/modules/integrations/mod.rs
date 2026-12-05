@@ -1,9 +1,10 @@
 // External services behind the island's pills: one module per service (github, vercel, stripe, n8n,
-// resend, calcom, notion). This directory is their shared library, not a catalog entry: the
+// resend, calcom, notion, gitlab, gitea). This directory is their shared library, not a catalog entry: the
 // fetchers, the secrets and ONE refcounted scheduler (scheduler.rs) that exists only while at least
 // one provider module is on. A provider polls when it is on AND its keys are in the Credential Manager.
 
 pub mod commands;
+pub mod forges;
 pub mod github;
 pub mod github_detail;
 pub mod integrations;
@@ -56,9 +57,9 @@ impl Module for Provider {
     }
 }
 
-/// The seven providers, in catalog order.
+/// The providers, in catalog order.
 pub fn providers() -> Vec<Box<dyn Module>> {
-    ["github", "vercel", "stripe", "n8n", "resend", "calcom", "notion"]
+    ["github", "vercel", "stripe", "n8n", "resend", "calcom", "notion", "gitlab", "gitea"]
         .into_iter()
         .map(|short| Box::new(Provider { short }) as Box<dyn Module>)
         .collect()

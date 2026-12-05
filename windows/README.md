@@ -64,7 +64,7 @@ per module; a disabled module has no tab, view, pill, timer, thread or listener.
 | Timer (`timer`) | off | Countdown (1 to 600 min) or stopwatch, shown as a pill |
 | Soltar arquivo (`upload`) | on | Drop a file, open it in Claude Code. Needs `claude`; under **Claude** |
 | Voz (`voice`) | off | Speech to a new Claude Code session. Needs `claude`; under **Claude** |
-| GitHub, Vercel, Stripe, n8n, Resend, Cal.com, Notion | off | Read-only pills, under **Integrações** |
+| GitHub, GitLab, Gitea, Vercel, Stripe, n8n, Resend, Cal.com, Notion | off | Read-only pills, under **Integrações** |
 
 Turning `claude` off turns `voice` and `upload` off with it; the board and the service modules stay. With the board off, `claude` is home itself. The contract is in
 [`docs/MODULES-CONTRACT.md`](../docs/MODULES-CONTRACT.md).
@@ -147,7 +147,7 @@ its diff) and the end of the session transcript (title and last message).
 
 ## Integrations and keys
 
-GitHub, Vercel, Stripe, n8n, Resend, Cal.com and Notion each have a switch and a
+GitHub, GitLab, Gitea/Forgejo, Vercel, Stripe, n8n, Resend, Cal.com and Notion each have a switch and a
 key field under **Settings → Integrações**, and show as coloured pills next to
 Mochi. They only read. Per-service details (token permissions, polling rates):
 [`docs/INTEGRATIONS.md`](../docs/INTEGRATIONS.md). GitHub also has its own panel.

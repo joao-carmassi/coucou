@@ -37,6 +37,7 @@ fn secrets_changed(app: &AppHandle, key: &str) {
     if key == github::TOKEN_KEY {
         github::forget();
     }
+    super::forges::forget(app, key);
     scheduler::reeval();
     let _ = app.emit_to(WINDOW_LABEL, "secrets-changed", ());
 }

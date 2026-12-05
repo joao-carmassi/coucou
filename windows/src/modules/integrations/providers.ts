@@ -31,6 +31,16 @@ export const PROVIDERS: Provider[] = [
     fields: [{ key: "resend-api-key", label: "API key", placeholder: "re_…", secret: true }] },
   { id: "integration_calcom", name: "Cal.com", color: "#C9956A", key: "calcom-api-key", url: "https://app.cal.com/bookings",
     fields: [{ key: "calcom-api-key", label: "API key", placeholder: "cal_…", secret: true }] },
+  { id: "integration_gitea", name: "Gitea", color: "#609926", key: "gitea-token",
+    fields: [
+      { key: "gitea-url", label: "URL da instância", placeholder: "https://git.example.com", secret: false },
+      { key: "gitea-token", label: "Token", placeholder: "…", secret: true },
+    ] },
+  { id: "integration_gitlab", name: "GitLab", color: "#FC6D26", key: "gitlab-token", url: "https://gitlab.com/dashboard/merge_requests",
+    fields: [
+      { key: "gitlab-url", label: "URL da instância", placeholder: "https://gitlab.com (vazio = gitlab.com)", secret: false },
+      { key: "gitlab-token", label: "Token", placeholder: "glpat-…", secret: true },
+    ] },
   { id: "integration_notion", name: "Notion", color: "#8C8C8C", key: "notion-api-key", url: "https://notion.so",
     fields: [{ key: "notion-api-key", label: "Token de integração", placeholder: "ntn_…", secret: true }] },
 ];

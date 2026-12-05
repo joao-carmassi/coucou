@@ -256,6 +256,45 @@ function resendCard(): HTMLElement {
   return tileCard(undefined, header("#22C55E", "Resend", "E-mails", extra), rows);
 }
 
+// ── GitLab · Gitea ────────────────────────────────────────────────────────────
+
+const CI_COLOR: Record<string, string> = { success: "#22C55E", pending: "#F5A524", failure: "#F4505E" };
+const FORGE = { integration_gitlab: ["#FC6D26", "GitLab"], integration_gitea: ["#609926", "Gitea"] } as Record<string, [string, string]>;
+
+/** Up to four rows: reviews asked of me first, then a failing default branch, then my own open requests. */
+function forgeCard(id: string): HTMLElement {
+  const [color, name] = FORGE[id];
+  const d = get(id);
+  const review = arr(id, "review");
+  const mine = arr(id, "mine");
+  const failing = arr(id, "ci").filter((c) => c.ci === "failure");
+  const rows = h("div", { class: "int-rows tight" });
+  const link = (url: unknown, accent: string, first: boolean, ...cells: Node[]) => {
+    const row = listRow(accent, first, ...cells);
+    if (typeof url === "string" && url.startsWith("http")) {
+      row.classList.add("link");
+      row.addEventListener("click", () => void App.openUrl(url));
+    }
+    return row;
+  };
+  const pr = (p: Record<string, unknown>, accent: string, tag: string) =>
+    link(p.url, accent, rows.childElementCount === 0,
+      h("span", { class: "int-time", text: tag }),
+      h("span", { class: "int-name", text: `${p.draft ? "[rascunho] " : ""}${String(p.title ?? "")}` }),
+      h("span", { class: "int-sub", text: String(p.repo ?? "").split("/").pop() ?? "" }));
+  for (const p of review.slice(0, 2)) rows.append(pr(p, "#F5A524", "revisar"));
+  for (const c of failing.slice(0, 4 - rows.childElementCount)) {
+    rows.append(link(c.url, CI_COLOR.failure, rows.childElementCount === 0,
+      h("span", { class: "int-time", text: "CI" }),
+      h("span", { class: "int-name", text: String(c.repo ?? "") }),
+      h("span", { class: "int-sub", text: String(c.branch ?? "") })));
+  }
+  for (const p of mine.slice(0, 4 - rows.childElementCount)) rows.append(pr(p, CI_COLOR[String(p.ci)] ?? color, "meu"));
+  if (rows.childElementCount === 0) rows.append(empty("Nada aberto nem pendente"));
+  const sub = typeof d.login === "string" && d.login ? `@${d.login}` : "Revisões e CI";
+  return tileCard(undefined, header(color, name, sub), rows);
+}
+
 // ── GitHub ────────────────────────────────────────────────────────────────────
 
 /**
@@ -552,6 +591,9 @@ export function hasIntegrationData(id: string): boolean {
       return arr(id, "pages").length > 0;
     case "integration_calcom":
       return own.loaded;
+    case "integration_gitlab":
+    case "integration_gitea":
+      return typeof get(id).login === "string";
     default:
       return false;
   }
@@ -580,6 +622,9 @@ export function renderIntegrationCard(task: Pill, hooks: IntegrationCardHooks): 
       return notionCard();
     case "integration_calcom":
       return calcomCard();
+    case "integration_gitlab":
+    case "integration_gitea":
+      return forgeCard(task.id);
     default:
       return idleCard(task, hooks.openSettings);
   }

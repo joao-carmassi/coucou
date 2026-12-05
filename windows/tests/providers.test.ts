@@ -6,9 +6,9 @@ import { MODULE_INFO } from "./catalog.ts";
 
 const ids = PROVIDERS.map(moduleIdOf);
 
-test("providers: 7 unique ids, all in the catalog, grouped, in catalog order", () => {
-  assert.equal(new Set(ids).size, 7);
-  assert.equal(new Set(PROVIDERS.map((p) => p.id)).size, 7);
+test("providers: 9 unique ids, all in the catalog, grouped, in catalog order", () => {
+  assert.equal(new Set(ids).size, 9);
+  assert.equal(new Set(PROVIDERS.map((p) => p.id)).size, 9);
   const cat = MODULE_INFO.filter((m) => ids.includes(m.id));
   assert.deepEqual(cat.map((m) => m.id), ids);
   assert.ok(cat.every((m) => m.group === "Integrações" && m.defaultEnabled === false));

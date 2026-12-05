@@ -72,6 +72,30 @@
     ]
   },
   {
+    "id": "gitea",
+    "label": "Gitea",
+    "default": false,
+    "group": "Integrações",
+    "order": 12,
+    "presets": [
+      "dev",
+      "tudo",
+      "vitrine"
+    ]
+  },
+  {
+    "id": "gitlab",
+    "label": "GitLab",
+    "default": false,
+    "group": "Integrações",
+    "order": 12,
+    "presets": [
+      "dev",
+      "tudo",
+      "vitrine"
+    ]
+  },
+  {
     "id": "notion",
     "label": "Notion",
     "default": false,

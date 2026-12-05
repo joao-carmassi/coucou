@@ -7,14 +7,14 @@ Mochi, a tiny animated island at the top of your Windows screen to follow and ap
 ![Coucou screenshot](docs/screenshot.png)
 
 > Fork of [Louis-CFM/coucou](https://github.com/Louis-CFM/coucou) by Louis Raillé.
-> This fork is the Windows-only, modular build: a small always-on core plus optional modules (Claude Code, media, upload, timer, voice and one per service such as GitHub, Vercel, Stripe, n8n, Resend, Cal.com, Notion), with extra work on full-screen detection, Claude Code approvals and the herdr terminal integration.
+> This fork is the Windows-only, modular build: a small always-on core plus optional modules (Claude Code, media, upload, timer, voice and one per service such as GitHub, GitLab, Gitea, Vercel, Stripe, n8n, Resend, Cal.com, Notion), with extra work on full-screen detection, Claude Code approvals and the herdr terminal integration.
 
 ## Features
 
 - Show Claude Code sessions on a small island with Mochi, an animated character
 - Approve permissions and answer questions from the island, only on an explicit click
 - Drop a file on the island to open it in a Claude Code session, or drag Mochi onto a window to attach a screenshot
-- Add read-only service pills (GitHub, Vercel, Stripe, n8n, Resend, Cal.com, Notion) by switching modules on
+- Add read-only service pills (GitHub, GitLab, Gitea/Forgejo, Vercel, Stripe, n8n, Resend, Cal.com, Notion) by switching modules on
 - Hide over full-screen apps and calls; mouse back/forward buttons navigate the open island
 - Run with no telemetry, no account and no Anthropic API key
 

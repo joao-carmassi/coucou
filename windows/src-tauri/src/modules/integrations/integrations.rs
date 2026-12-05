@@ -73,6 +73,8 @@ pub async fn poll_once(app: AppHandle, id: &str) {
         "integration_resend" => poll_resend(app).await,
         "integration_notion" => poll_notion(app).await,
         "integration_calcom" => poll_calcom(app).await,
+        "integration_gitlab" => super::forges::poll_gitlab(app).await,
+        "integration_gitea" => super::forges::poll_gitea(app).await,
         _ => {}
     }
 }
@@ -87,7 +89,7 @@ static SEEN: std::sync::LazyLock<Seen> =
 
 /// Returns true the first time a given id is seen (and false on the very first
 /// load, which only fills the card).
-fn is_new(key: &'static str, id: &str) -> bool {
+pub(super) fn is_new(key: &'static str, id: &str) -> bool {
     let mut map = SEEN.0.lock().unwrap();
     match map.get_mut(key) {
         Some(ids) => ids.insert(id.to_string()),
@@ -99,7 +101,7 @@ fn is_new(key: &'static str, id: &str) -> bool {
     }
 }
 
-fn status_error(code: u16, unauthorised_hint: &str) -> String {
+pub(super) fn status_error(code: u16, unauthorised_hint: &str) -> String {
     match code {
         401 => "Chave de API inválida (401)".into(),
         403 => unauthorised_hint.into(),

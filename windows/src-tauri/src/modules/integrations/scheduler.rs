@@ -22,6 +22,8 @@ pub const PROVIDERS: &[(&str, u64, u64)] = &[
     ("integration_github", 7, github::TICK_SECS),
     ("integration_calcom", 8, 300),
     ("integration_notion", 9, 300),
+    ("integration_gitlab", 10, 300),
+    ("integration_gitea", 11, 300),
 ];
 const GITHUB: &str = "integration_github";
 

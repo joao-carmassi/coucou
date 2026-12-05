@@ -13,6 +13,10 @@ pub const KNOWN_KEYS: &[&str] = &[
     "resend-api-key",
     "notion-api-key",
     "calcom-api-key",
+    "gitlab-url",
+    "gitlab-token",
+    "gitea-url",
+    "gitea-token",
 ];
 
 /// Stored entry is `<owner>-<key>`, which is exactly the allowlisted name: split at the first dash.
@@ -56,6 +60,9 @@ pub fn key_for(id: &str) -> &'static [&'static str] {
         "integration_github" => &["github-token"],
         "integration_calcom" => &["calcom-api-key"],
         "integration_notion" => &["notion-api-key"],
+        // The instance is optional on GitLab (gitlab.com when empty), required on Gitea/Forgejo.
+        "integration_gitlab" => &["gitlab-token"],
+        "integration_gitea" => &["gitea-url", "gitea-token"],
         _ => &[],
     }
 }
@@ -76,6 +83,8 @@ pub fn provider_of(key: &str) -> Option<&'static str> {
         "resend-api-key" => Some("resend"),
         "notion-api-key" => Some("notion"),
         "calcom-api-key" => Some("calcom"),
+        "gitlab-url" | "gitlab-token" => Some("gitlab"),
+        "gitea-url" | "gitea-token" => Some("gitea"),
         _ => None,
     }
 }
@@ -94,6 +103,8 @@ mod tests {
             "integration_github",
             "integration_calcom",
             "integration_notion",
+            "integration_gitlab",
+            "integration_gitea",
         ] {
             let keys = key_for(id);
             assert!(!keys.is_empty(), "{id}");

@@ -57,7 +57,7 @@ See `docs/AGENTS.md`.
 
 ## 2. Service modules
 
-One module per service: `github`, `vercel`, `stripe`, `n8n`, `resend`, `calcom`, `notion` (group "Integrações" in Settings). All off by default, no limit on how many are on.
+One module per service: `github`, `vercel`, `stripe`, `n8n`, `resend`, `calcom`, `gitea`, `gitlab`, `notion` (group "Integrações" in Settings). All off by default, no limit on how many are on.
 
 - Each module owns one pill (`integration_<service>`). The pill id is a stable contract value.
 - Shared code in `src-tauri/src/modules/integrations/`: fetchers, secrets, and **one scheduler** (`scheduler.rs`). The scheduler task exists only while at least one service module is on and configured; with none on, nothing runs. Tray *Pausar* parks it.
@@ -74,8 +74,12 @@ One module per service: `github`, `vercel`, `stripe`, `n8n`, `resend`, `calcom`,
 | github | 7 s, 120 s (builds every 20 s while one of yours runs) | `github-token` |
 | calcom | 8 s, 300 s | `calcom-api-key` |
 | notion | 9 s, 300 s | `notion-api-key` |
+| gitlab | 10 s, 300 s | `gitlab-token`, `gitlab-url` (optional, gitlab.com when empty) |
+| gitea | 11 s, 300 s | `gitea-url`, `gitea-token` (Gitea or Forgejo) |
 
 GitHub also has a panel (activity, projects, pull requests, runs, threads) and news cards (broken build, merged pull request, new pull request on your project). Details and the token permissions: `windows/README.md`.
+
+GitLab and Gitea/Forgejo (`forges.rs`, ported from upstream) show one card each: merge/pull requests waiting on your review, a default branch whose CI fails, then your own open requests. CI is read for your 10 most recently active repositories (Gitea: a commit status, else the newest Actions run). The pill speaks for a new review request or a default-branch CI that just failed. The token goes only to the instance typed in Settings and redirects are never followed. GitLab token: `read_api`. Gitea/Forgejo token: `read:user`, `read:repository`, `read:issue`.
 
 Each service answers for its own pill through the board's `board.card`, `board.news` and `board.focus` services (and `avatar.tint`), so neither the board nor `claude` imports a service module and the cards show without `claude`.
 

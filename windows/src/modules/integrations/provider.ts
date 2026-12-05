@@ -26,5 +26,5 @@ export function providerModule(def: Provider): ModuleDef {
   };
 }
 
-const [github, vercel, stripe, n8n, resend, calcom, notion] = PROVIDERS.map(providerModule);
-export { github, vercel, stripe, n8n, resend, calcom, notion };
+const [github, vercel, stripe, n8n, resend, calcom, gitea, gitlab, notion] = PROVIDERS.map(providerModule);
+export { github, vercel, stripe, n8n, resend, calcom, gitea, gitlab, notion };
