@@ -44,6 +44,11 @@ admin prompt.
 | `Esc` | Closes the island |
 | Tray icon | Abrir Coucou, Configurações…, Pausar, Sair |
 
+**Wardrobe** (Configurações → Guarda-roupa): Mochi can wear a hat, glasses or a whole skin (cat, watermelon,
+robot…). "Automático", the default, follows the seasons: Santa hat in December, witch hat in October, bunny ears
+at Easter, sunglasses in summer. Your own skins go in `%APPDATA%\Coucou\skins\*.json`, in the format of
+`src/mochi/skin-files/` (ported from upstream Coucou).
+
 **Idle behaviour:** after you leave the island it closes by itself, then
 minimises, then hides (the delays are in Settings; hiding can be set to never).
 Hidden, it costs about nothing: a disabled module creates no thread, timer or

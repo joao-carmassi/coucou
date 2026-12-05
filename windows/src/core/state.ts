@@ -50,6 +50,8 @@ export interface Settings {
   mochiColors: Record<string, string>;
   /** Minutes of rest before the main Mochi dozes off; 0 = never. */
   mochiSleepMinutes: number;
+  /** What the main Mochi wears: "auto" (seasons), a built-in outfit or "skin:<id>" (mochi/wardrobe.ts). */
+  mochiOutfit: string;
   /** Global hotkey that opens the command palette; "" = none. */
   paletteHotkey: string;
   /** Island offset from the display centre, logical px, by display key (Rust island::monitor_key). */
@@ -69,6 +71,7 @@ export const DEFAULT_SETTINGS: Settings = {
   onboardedVersion: "",
   mochiColors: {},
   mochiSleepMinutes: 10,
+  mochiOutfit: "auto",
   paletteHotkey: "Ctrl+Alt+K",
   islandPlacement: {},
 };

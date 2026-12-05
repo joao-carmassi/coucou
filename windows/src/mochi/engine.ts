@@ -8,6 +8,8 @@ import { Ease, lerp, oklabToRgb, rgbToOklab, type EaseFn } from "../core/anim";
 import { Sound } from "../core/sound";
 import type { BotEmoteName, BotStateName, BuiltinEmote } from "../core/layout";
 import { emoteDefOf, hasMood, moodOf, moodVersion, type BadgeKind, type EyeShape, type MoodDef } from "./moods";
+import { drawOutfitBehind, drawOutfitBody, drawOutfitFront, makeHead, outfitBodyColors, outfitLookRange, stateTintScale } from "./skin-outfits"; // skins + built-ins
+import type { Outfit } from "./wardrobe";
 
 export type { BadgeKind, EyeShape };
 
@@ -33,7 +35,8 @@ interface Tween {
 
 type PropKey =
   | "yaw" | "pitch" | "roll" | "tilt" | "open" | "sx" | "sy"
-  | "oy" | "ox" | "tint" | "morph" | "hands" | "blush" | "es" | "badgeS";
+  | "oy" | "ox" | "tint" | "morph" | "hands" | "blush" | "es" | "badgeS"
+  | "outfitPresence";
 
 interface BotStateCfg {
   color: RGB;
@@ -182,6 +185,22 @@ export class BotEngine {
   sx = 1; sy = 1; oy = 0; ox = 0;
   tint = 0; morph = 0; hands = 0; blush = 0; es = 1; badgeS = 0;
 
+  // Outfit (the main Mochi only — minis never wear one). `outfit` is what is
+  // drawn; it changes only once the previous one has left. Ported from upstream.
+  outfit: Outfit = "none";
+  /** 0 = gone, 1 = fully on. */
+  outfitPresence = 0;
+  private outfitTarget: Outfit = "none";
+
+  // Spring lag of the soft parts (pompoms, hat tips, scarf end), −1…1.
+  physDx = 0;
+  physDy = 0;
+  private physVx = 0;
+  private physVy = 0;
+  private prevYaw = 0;
+  private prevOy = 0;
+  private prevRoll = 0;
+
   // Targets
   tgYaw = 0; tgPitch = 0; tgTilt = 0; tgSy = 1; tgSx = 1; tgEs = 1;
 
@@ -329,6 +348,7 @@ export class BotEngine {
   }
 
   squash() {
+    this.physVy += 0.6;
     this.anim("sy", [[0.78, 70, Ease.out], [1.1, 130, Ease.out], [1, 170, Ease.inOut]]);
     this.anim("sx", [[1.16, 70, Ease.out], [0.95, 130, Ease.out], [1, 170, Ease.inOut]]);
   }
@@ -375,6 +395,7 @@ export class BotEngine {
     const tok = ++this.greetToken;
     this.waveStart = t + 0.45;
     this.waveUntil = t + 1.55;
+    this.physVx += 0.2;
 
     this.eyeOverride = "happy";
     this.eyeOverrideUntil = t + 2.0;
@@ -527,6 +548,37 @@ export class BotEngine {
     return this.tweens.size > 0 || this.particles.length > 0;
   }
 
+  /**
+   * Dresses Mochi. Animated: the old outfit leaves (180 ms), the new one drops
+   * in (350 ms) and Mochi does a little squash.
+   */
+  setOutfit(next: Outfit, animated = true) {
+    if (next === this.outfitTarget) return;
+    this.outfitTarget = next;
+    this.tweens.delete("outfitPresence");
+    this.locks.delete("outfitPresence");
+    const enter = () => {
+      this.outfit = next;
+      this.anim("outfitPresence", [[1, 350, Ease.inOut]], () => this.squash());
+    };
+    if (!animated) {
+      this.outfit = next;
+      this.outfitPresence = next !== "none" ? 1 : 0;
+    } else if (next === "none") {
+      this.anim("outfitPresence", [[0, 180, Ease.inOut]], () => { this.outfit = "none"; });
+    } else if (this.outfit === "none") {
+      this.outfitPresence = 0;
+      enter();
+    } else {
+      this.anim("outfitPresence", [[0, 180, Ease.inOut]], enter);
+    }
+  }
+
+  /** Wearing something visible: the body then turns as one piece when it rolls. */
+  private get rigidRoll(): boolean {
+    return !this.isMini && this.outfit !== "none" && this.outfitPresence > 0.05;
+  }
+
   /** True while anything is still moving — lets the island stop its RAF loop. */
   get busy(): boolean {
     return (
@@ -544,7 +596,8 @@ export class BotEngine {
       this.slotH > 0.001 || Math.abs(this.slotHVel) > 0.001 ||
       Math.abs(this.col[0] - this.colT[0]) > 0.003 ||
       Math.abs(this.col[1] - this.colT[1]) > 0.003 ||
-      Math.abs(this.col[2] - this.colT[2]) > 0.003
+      Math.abs(this.col[2] - this.colT[2]) > 0.003 ||
+      (this.outfit !== "none" && (Math.abs(this.physVx) > 0.01 || Math.abs(this.physVy) > 0.01))
     );
   }
 
@@ -610,7 +663,7 @@ export class BotEngine {
 
     ty += glanceOffset(this.state, n, this.glanceUntil, this.glanceTo);
     this.tgYaw = ty;
-    this.tgPitch = tp;
+    this.tgPitch = tp * outfitLookRange(this.outfit);
     this.tgTilt = this.cfg.tilt;
 
     if (n > this.waveStart && n < this.waveUntil) {
@@ -684,6 +737,25 @@ export class BotEngine {
     this.slotHVel += acc * dt;
     this.slotH = Math.max(0, this.slotH + this.slotHVel * dt);
 
+    // Soft-part spring: lags behind head turns, hops and rolls (stiffness 60, damping 9).
+    if (dt > 0) {
+      const yawVel = (this.yaw - this.prevYaw) / dt;
+      const oyVel = (this.oy - this.prevOy) / dt;
+      // A finished roll snaps from 2π·turns back to 0: that jump is not motion.
+      const dRoll = this.roll - this.prevRoll;
+      const rollVel = Math.abs(dRoll) > Math.PI ? 0 : dRoll / dt;
+      const centrifugal = this.rigidRoll ? rollVel * 0.18 : 0;
+      const tDx = Math.max(-1, Math.min(1, -yawVel * 0.35 - this.tilt * 2 + centrifugal));
+      const tDy = Math.max(-1, Math.min(1, oyVel * 0.5));
+      this.physVx += (60 * (tDx - this.physDx) - 9 * this.physVx) * dt;
+      this.physVy += (60 * (tDy - this.physDy) - 9 * this.physVy) * dt;
+      this.physDx += this.physVx * dt;
+      this.physDy += this.physVy * dt;
+    }
+    this.prevYaw = this.yaw;
+    this.prevOy = this.oy;
+    this.prevRoll = this.roll;
+
     this.lastTime = n;
   }
 
@@ -738,6 +810,15 @@ export class BotEngine {
     const dance = this.lvDance;
     const sq = dance ? LEVEL_SQUASH_DANCE : LEVEL_SQUASH;
     cy -= dance ? LEVEL_HOP * R * lv : 0; // the whole figure hops: hands, badge and particles follow
+    // With an outfit on, a roll turns the whole character — hat included — as
+    // one piece instead of rolling the eyes over the body.
+    x.save();
+    if (this.rigidRoll && Math.abs(this.roll) > 0.001) {
+      x.translate(cx, cy);
+      x.rotate(this.roll);
+      x.translate(-cx, -cy);
+    }
+
     this.drawHandsBehind(x, R, rx, ry, cx, cy);
 
     x.save();
@@ -745,6 +826,11 @@ export class BotEngine {
     const sway = dance && lv > 0 ? Math.sin(now() * 9) * LEVEL_SWAY * lv : 0;
     if (this.tilt + sway !== 0) x.rotate(this.tilt + sway);
     x.scale(this.sx * (1 - sq * 0.5 * lv), this.sy * (1 + sq * lv));
+
+    const dressed = !this.isMini && this.outfit !== "none";
+    const head = dressed ? makeHead(R, this.yaw, this.pitch, this.physDx, this.physDy) : null;
+    const outfitState = { presence: this.outfitPresence, morph: this.morph };
+    if (head) drawOutfitBehind(x, this.outfit, head, outfitState);
 
     const body = this.bodyPath(rx, ry, R);
     this.drawBody(x, body, R, rx, ry);
@@ -763,9 +849,13 @@ export class BotEngine {
       x.restore();
     }
 
+    if (head) drawOutfitBody(x, this.outfit, head, outfitState);
     this.drawEyes(x, body, R, rx, ry);
     if (this.morph > 0.05) this.drawMouth(x, body, R);
 
+    if (head) drawOutfitFront(x, this.outfit, head, outfitState);
+
+    x.restore();
     x.restore();
 
     if (this.badge && this.badgeS > 0.01 && this.morph < 0.25) {
@@ -817,7 +907,21 @@ export class BotEngine {
     x.fillStyle = g;
     x.fill(body);
 
-    const effectiveTint = this.tint * (1 - this.morph);
+    // The outfit's own body colour (the pumpkin's orange, a fruit skin's…), coming and going with it.
+    const skin = this.isMini ? null : outfitBodyColors(this.outfit);
+    const skinAlpha = skin ? Math.min(1, this.outfitPresence * 2.5) * (1 - this.morph) : 0;
+    if (skin && skinAlpha > 0.001) {
+      const pg = x.createLinearGradient(rx * 0.7, -ry * 0.85, -rx * 0.8, ry * 0.9);
+      pg.addColorStop(0, skin[0]);
+      pg.addColorStop(1, skin[1]);
+      x.save();
+      x.globalAlpha = skinAlpha;
+      x.fillStyle = pg;
+      x.fill(body);
+      x.restore();
+    }
+
+    const effectiveTint = this.tint * (1 - this.morph) * stateTintScale(this.state, this.outfit);
     if (effectiveTint > 0.01) {
       const tg = x.createLinearGradient(0, ry, 0, -ry);
       tg.addColorStop(0, rgba(this.col, 0.72 * effectiveTint));
@@ -855,7 +959,8 @@ export class BotEngine {
 
     for (const sd of [-1, 1]) {
       const eyeYaw = sd * EYE_SP + this.yaw;
-      let eyePitch = EYE_P + this.pitch + this.roll;
+      // Rolling with an outfit on, the whole body turns: the eyes must not roll again.
+      let eyePitch = EYE_P + this.pitch + (this.rigidRoll ? 0 : this.roll);
       eyePitch = (((eyePitch + Math.PI) % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2) - Math.PI;
       const cp = Math.cos(eyePitch);
       if (Math.cos(eyeYaw) * cp <= 0.04) continue;

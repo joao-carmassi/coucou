@@ -108,6 +108,32 @@ fn save_settings(app: AppHandle, shared: State<Shared>, host: State<ModuleHost>,
     Ok(())
 }
 
+/// The wardrobe's own skins: %APPDATA%\Coucou\skins\*.json, as text (the island parses and validates them).
+/// At most 64 files of 64 KB each; anything else in the folder is ignored.
+#[tauri::command]
+fn user_skins() -> Vec<String> {
+    let dir = crate::core::platform::config_dir().join("skins");
+    let mut files: Vec<_> = std::fs::read_dir(&dir)
+        .map(|d| d.flatten().map(|e| e.path()).filter(|p| p.extension().is_some_and(|x| x.eq_ignore_ascii_case("json"))).collect())
+        .unwrap_or_default();
+    files.sort();
+    files
+        .into_iter()
+        .take(64)
+        .filter(|p| std::fs::metadata(p).is_ok_and(|m| m.is_file() && m.len() <= 64 * 1024))
+        .filter_map(|p| std::fs::read_to_string(p).ok())
+        .collect()
+}
+
+/// Settings → Guarda-roupa → "Abrir pasta de skins" (created on the first click).
+#[tauri::command]
+fn skins_folder_open() {
+    let dir = crate::core::platform::config_dir().join("skins");
+    if std::fs::create_dir_all(&dir).is_ok() {
+        crate::core::platform::reveal_folder(&dir.to_string_lossy());
+    }
+}
+
 /// Hub backup: settings as pretty JSON, secret-looking keys removed, with the app version.
 #[tauri::command]
 fn settings_export(shared: State<Shared>) -> String {
@@ -362,6 +388,8 @@ pub fn run() {
         save_settings,
         settings_export,
         safe_mode_exit,
+        user_skins,
+        skins_folder_open,
         set_collapsed,
         set_island_rect,
         focus_window,

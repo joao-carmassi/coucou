@@ -9,6 +9,10 @@ import { DEFAULT_SETTINGS, State, type Settings } from "../core/state";
 import { h, clear } from "../kit/dom";
 import { makeSettingsUi } from "./ui";
 import { presetsOf, diffImport, matchSections, presetModules } from "./hub";
+import { drawWardrobeIcon } from "../mochi/skin-outfits";
+import { loadUserSkins } from "../mochi/skin-loader";
+import { skinSelections } from "../mochi/skins";
+import { OUTFIT_SELECTIONS, WARDROBE_STRINGS, outfitLabel, parseOutfit, seasonalOutfit, wardrobeHeader, type OutfitSelection } from "../mochi/wardrobe";
 
 let settings: Settings = { ...DEFAULT_SETTINGS };
 // ModuleSettings reads State.settings (this same object) and saves patches of its own keys.
@@ -205,6 +209,49 @@ function generalSection(): HTMLElement {
       h("label", { text: "Iniciar com o Windows" }),
       toggle(settings.autostart, (v) => { settings.autostart = v; void save(); }),
     ),
+  );
+}
+
+// ── Wardrobe ──────────────────────────────────────────────────────────────────
+
+/** What the main Mochi wears (setting `mochiOutfit`): a grid of pictures, "auto" first, then the built-ins and the skins. */
+function wardrobeSection(): HTMLElement {
+  const header = h("span", { class: "hint" });
+  const grid = h("div", { class: "wardrobe" });
+  const current = () => parseOutfit(settings.mochiOutfit);
+  const showHeader = (hovered: OutfitSelection | null) => { header.textContent = wardrobeHeader(hovered, current(), new Date()); };
+  const render = () => {
+    const season = seasonalOutfit(new Date());
+    const all = [...OUTFIT_SELECTIONS, ...skinSelections()] as OutfitSelection[];
+    grid.replaceChildren(...all.map((sel) => {
+      const dpr = window.devicePixelRatio || 1;
+      const icon = h("canvas", { width: String(34 * dpr), height: String(34 * dpr) }) as HTMLCanvasElement;
+      const ctx = icon.getContext("2d");
+      if (ctx) {
+        ctx.scale(dpr, dpr);
+        drawWardrobeIcon(ctx, 34, sel, season, WARDROBE_STRINGS.autoBadge);
+      }
+      const btn = h("button", { type: "button", title: outfitLabel(sel), class: sel === current() ? "on" : "" }, icon);
+      btn.addEventListener("mouseenter", () => showHeader(sel));
+      btn.addEventListener("mouseleave", () => showHeader(null));
+      btn.addEventListener("click", () => {
+        settings.mochiOutfit = sel;
+        void Bridge.saveSettings({ mochiOutfit: sel });
+        render();
+      });
+      return btn;
+    }));
+    showHeader(null);
+  };
+  render();
+  void loadUserSkins().then(render);
+  const folder = h("button", { type: "button", text: "Abrir pasta de skins" });
+  folder.addEventListener("click", () => void Bridge.skinsFolderOpen());
+  return h("section", { "data-hub": "guarda-roupa", "data-title": WARDROBE_STRINGS.title },
+    h("h2", {}, h("span", { text: WARDROBE_STRINGS.title })),
+    h("div", { class: "row" }, h("label", { text: "Mochi veste" }), header),
+    grid,
+    h("div", { class: "row" }, folder, h("span", { class: "hint", text: "skins próprias em .json (formato das de mochi/skin-files) · aparecem ao reabrir as configurações" })),
   );
 }
 
@@ -469,6 +516,7 @@ async function main() {
         h("aside", { class: "hub-side" }, search, nav),
         h("main", { class: "hub-main" },
           generalSection(),
+          wardrobeSection(),
           pinnedSection(),
           presetsSection(),
           modulesBox,

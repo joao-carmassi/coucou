@@ -29,6 +29,10 @@ export const Bridge = {
 
   boot: () => command<BootInfo>("boot"),
 
+  /** The wardrobe's own skins (%APPDATA%\Coucou\skins\*.json), as text. */
+  userSkins: () => command<string[]>("user_skins"),
+  skinsFolderOpen: () => command<void>("skins_folder_open"),
+
   /** Rust merges these top-level keys onto the stored settings: keys not given are never touched. */
   saveSettings: (patch: Partial<Settings> | Record<string, unknown>) => command<void>("save_settings", { patch }),
 

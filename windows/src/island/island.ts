@@ -27,6 +27,8 @@ import { colorFor } from "../core/pills";
 import { State } from "../core/state";
 import { BotEngine, hexToRGB, sleepDue, type RGB } from "../mochi/engine";
 import { Greeting } from "../mochi/greeting";
+import { loadUserSkins } from "../mochi/skin-loader";
+import { SeasonCache, parseOutfit } from "../mochi/wardrobe";
 import { createMiniBot, pruneMiniBots, syncMiniBotStates, tickMiniBots } from "../mochi/minibots";
 import { buildHeader, buildViews, type Header, type ViewActions, type ViewHost } from "../views/views";
 import { h } from "../kit/dom";
@@ -99,6 +101,8 @@ export class Island implements IslandHost {
   private botSize = new Spring(10);
 
   private engine = new BotEngine();
+  /** settings.mochiOutfit → today's outfit ("auto" follows the seasons), asked every frame. */
+  private season = new SeasonCache();
   private greeting = new Greeting();
 
 
@@ -1295,6 +1299,7 @@ export class Island implements IslandHost {
     if (!ctx) return;
 
     this.engine.bodyColor = this.easeBodyColor(dt);
+    this.engine.setOutfit(this.season.get(parseOutfit(State.settings.mochiOutfit)));
     this.engine.particleOverhang = BOT_OVERHANG;
     this.engine.lookX = this.lookX();
     this.engine.lookY = this.lookY();
@@ -1600,6 +1605,7 @@ export class Island implements IslandHost {
 
   /** Applies settings coming from Rust at boot. */
   applySettings() {
+    void loadUserSkins(); // a file added to the skins folder shows up at the next settings change
     Sound.setEnabled(State.settings.soundEnabled);
     Sound.setVolume(State.settings.soundVolume);
     this.fsm.homeToPetitDelay = State.settings.autoCloseInterval;

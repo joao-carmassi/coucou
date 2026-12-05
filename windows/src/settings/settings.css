@@ -229,3 +229,8 @@ select option {
 [data-hub][hidden] { display: none; }
 .banner { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 12px 16px; border-radius: 12px; background: rgba(245, 165, 36, 0.14); border: 1px solid var(--amber); }
 .onboarding { display: flex; flex-direction: column; gap: 14px; }
+
+.wardrobe { display: flex; flex-wrap: wrap; gap: 6px; }
+.wardrobe button { padding: 4px; width: 46px; height: 46px; display: grid; place-items: center; border-radius: 10px; }
+.wardrobe button canvas { width: 34px; height: 34px; }
+.wardrobe button.on { outline: 2px solid var(--accent, #7aa2ff); }
