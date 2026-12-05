@@ -1,0 +1,13 @@
+{
+  "id": "quarto",
+  "label": "Quarto do Mochi",
+  "default": false,
+  "order": 13,
+  "settingsDefaults": {
+    "quartoDays": []
+  },
+  "presets": [
+    "tudo",
+    "vitrine"
+  ]
+}
