@@ -6,7 +6,7 @@
   "settingsDefaults": {
     "voiceHotkey": "Ctrl+Alt+V",
     "voiceFlowEnabled": false,
-    "voiceAssistHotkey": "Ctrl+Alt+Space",
+    "voiceAssistHotkey": "",
     "voiceSpeak": false,
     "voiceHush": true
   },
