@@ -1,4 +1,4 @@
-// Agentes: Codex, Cursor, Gemini CLI, Copilot CLI and OpenCode on the island. Their hooks reach Rust
+// Agentes: Codex, Cursor, Antigravity, Gemini CLI, Copilot CLI and OpenCode on the island. Their hooks reach Rust
 // on the channel "agents" and arrive here as "agents-hook". Each agent has a pill "agent_<id>"; an
 // approval card exists only where a blocking hook does, and only while "agentsApprove" is on.
 // Nothing is ever approved without a click (or a Y/N key on the card): the words are allow and deny.
@@ -8,7 +8,7 @@ import { tile } from "../../kit/tile";
 import type { BoardCardOf, BoardFocus, BoardPillOf } from "../board/api";
 import { AGENTS_SERVICE, type AgentsList } from "./api";
 import { AgentsBridge, type AgentRow } from "./bridge";
-import { FINISHED_MS, FRESH, PENDING_MS, apply, keyWord, targetOf, wantsCard, type AgentState, type HookPayload } from "./logic";
+import { FINISHED_MS, FRESH, apply, pendingMs, keyWord, targetOf, wantsCard, type AgentState, type HookPayload } from "./logic";
 import { buildApproval, type Held } from "./view";
 
 const VIEW = "agents-approval";
@@ -97,7 +97,7 @@ class Agents {
     this.held = { requestId, agent: row, target: targetOf(p.tool_name, p.tool_input), shownAt: performance.now() };
     // Under Claude's card (100), above its questions (90).
     this.offRequest = this.api.island.request({ view: VIEW, priority: 95, pin: true });
-    this.offTimer = this.api.timeout(() => this.drop(requestId), PENDING_MS);
+    this.offTimer = this.api.timeout(() => this.drop(requestId), pendingMs(p));
     // The relay's short ack window is 800 ms; the card is up by now.
     void AgentsBridge.ack(requestId);
     this.api.sound.play("alert");

@@ -11,6 +11,8 @@ export interface HookPayload {
   last_message?: string;
   tool_name?: string;
   tool_input?: Record<string, unknown>;
+  /** How long the relay waits for this request (Antigravity: 110 s); absent = the 12 h of the others. */
+  coucou_wait_ms?: number;
 }
 
 export interface AgentState { mood: BotStateName; step: string; done: boolean; error: boolean; ended: boolean }
@@ -20,6 +22,11 @@ export const FRESH: AgentState = { mood: "idle", step: "", done: false, error: f
 export const FINISHED_MS = 5200;
 /** An approval card is dropped this long after it came up: the relay gave up (~12 h) and the agent asks by itself. */
 export const PENDING_MS = 43_202_000;
+/** How long a card for this request may stay up: no longer than its relay waits. */
+export function pendingMs(p: { coucou_wait_ms?: unknown }): number {
+  const ms = p.coucou_wait_ms;
+  return typeof ms === "number" && ms > 0 && ms < PENDING_MS ? ms : PENDING_MS;
+}
 /** Y/N never answer within this long of the card appearing: a keystroke meant elsewhere must not approve. */
 export const KEY_GUARD_MS = 500;
 const LINE = 120;

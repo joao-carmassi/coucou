@@ -65,12 +65,13 @@ A "demo" pill should appear.
 
 ## Built-in agents (the `agents` module)
 
-The `agents` module ("Agentes", off by default) installs hooks for five agents and gives each its own pill `agent_<id>`. It uses its own channel (`--channel agents`) and does not need the `claude` module. Settings > Agentes shows, per agent, whether it is found, whether the hook is in place, and the exact diff before anything is written (backup first, explicit click, a file that changed in between is refused).
+The `agents` module ("Agentes", off by default) installs hooks for six agents and gives each its own pill `agent_<id>`. It uses its own channel (`--channel agents`) and does not need the `claude` module. Settings > Agentes shows, per agent, whether it is found, whether the hook is in place, and the exact diff before anything is written (backup first, explicit click, a file that changed in between is refused).
 
 | Agent | File written (user level only) | Approval from the island |
 |---|---|---|
 | Codex | `%CODEX_HOME%` or `~/.codex/hooks.json` (merged) | Yes, via `PermissionRequest`. Open Codex and run `/hooks` once to trust the hooks |
 | Cursor | `~/.cursor/hooks.json` (merged) | Yes, shell commands only (`beforeShellExecution`); the exe always prints `{"continue":true,"permission":"ask"}` when there is no decision, so Cursor never blocks. With the hook installed Cursor asks before every shell command |
+| Antigravity | `~/.gemini/config/hooks.json` (its own `coucou` group) | Yes, shell commands only (`PreToolUse` of `run_command`), and only those none of Antigravity's own `command(...)` rules allow or deny (`agy_rules.rs`, ported from upstream). The hook waits up to 120 s; the relay answers by 110 s, and with no click it prints `{"decision":"ask"}`, so Antigravity asks in its own prompt. Coucou does not see Antigravity's mode: in Auto mode the island also asks about commands Antigravity would have run by itself |
 | Gemini CLI | `~/.gemini/settings.json` (`hooks` merged) | No (observe only; its hooks cannot grant permissions) |
 | Copilot CLI | `%COPILOT_HOME%` or `~/.copilot/hooks/coucou.json` (our own file) | No (observe only until its reply format is verified on a real CLI) |
 | OpenCode | `~/.config/opencode/plugins/coucou.js` (our own file) | No (observe only) |

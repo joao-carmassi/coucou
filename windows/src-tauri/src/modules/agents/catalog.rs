@@ -14,6 +14,10 @@ pub enum Style {
     Nested { named: bool },
     /// `{"version":1,"hooks": {"event": [{"command":…,"timeout":…}]}}`.
     Flat,
+    /// Antigravity: one named group at the top level, ours is `coucou`:
+    /// `{"coucou": {"PreToolUse": [{"matcher":"*","hooks":[{…}]}], "Stop": [{…}]}}`. Tool events take
+    /// matcher groups, lifecycle events take handlers directly; the event goes on the command line.
+    Group,
 }
 
 #[derive(Clone, Copy)]
@@ -55,6 +59,9 @@ fn copilot_dir() -> PathBuf {
 fn opencode_dir() -> PathBuf {
     home_dir().join(".config").join("opencode")
 }
+fn antigravity_dir() -> PathBuf {
+    home_dir().join(".gemini").join("antigravity-cli")
+}
 
 // Timeouts: Codex and Cursor in seconds, Gemini in milliseconds. A permission
 // request outlives the relay's own 12 h wait by 10 s.
@@ -84,6 +91,15 @@ const CURSOR_EVENTS: &[(&str, u64)] = &[
     ("stop", 10),
     ("sessionEnd", 10),
 ];
+// Seconds. PreToolUse may wait for a click on the island (a shell command none of Antigravity's own
+// rules covers): the relay answers by 110 s, Antigravity gives up on the hook at 120 s.
+pub const ANTIGRAVITY_EVENTS: &[(&str, u64)] = &[
+    ("PreToolUse", 120),
+    ("PostToolUse", 10),
+    ("PreInvocation", 10),
+    ("PostInvocation", 10),
+    ("Stop", 10),
+];
 // No PreToolUse (Copilot fails closed on it) and no PermissionRequest (observe only).
 pub const COPILOT_EVENTS: &[&str] = &["SessionStart", "SessionEnd", "UserPromptSubmit", "PostToolUse", "Stop"];
 
@@ -106,6 +122,10 @@ pub static AGENTS: &[AgentDef] = &[
     AgentDef {
         id: "cursor", label: "Cursor", color: "#a1a1aa", blocking: true, bin: "cursor", dir: cursor_dir,
         kind: Kind::JsonMerge { path: || cursor_dir().join("hooks.json"), events: CURSOR_EVENTS, style: Style::Flat },
+    },
+    AgentDef {
+        id: "antigravity", label: "Antigravity", color: "#3b82f6", blocking: true, bin: "agy", dir: antigravity_dir,
+        kind: Kind::JsonMerge { path: || home_dir().join(".gemini").join("config").join("hooks.json"), events: ANTIGRAVITY_EVENTS, style: Style::Group },
     },
     AgentDef {
         id: "copilot", label: "Copilot CLI", color: "#a78bfa", blocking: false, bin: "copilot", dir: copilot_dir,

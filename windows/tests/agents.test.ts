@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { FRESH, KEY_GUARD_MS, apply, keyWord, targetOf, wantsCard } from "../src/modules/agents/logic.ts";
+import { FRESH, KEY_GUARD_MS, PENDING_MS, apply, keyWord, pendingMs, targetOf, wantsCard } from "../src/modules/agents/logic.ts";
 
 const ev = (name: string, extra: object = {}) => ({ hook_event_name: name, ...extra });
 
@@ -54,4 +54,10 @@ test("keyWord: only Y/N, plain, after the guard", () => {
   assert.equal(keyWord(key("y", { repeat: true }), 9999), null);
   assert.equal(keyWord(key("a"), 9999), null);
   assert.equal(keyWord(key("Enter"), 9999), null);
+});
+
+test("pendingMs: a card lasts no longer than its relay waits", () => {
+  assert.equal(pendingMs({ coucou_wait_ms: 110_000 }), 110_000);
+  assert.equal(pendingMs({}), PENDING_MS);
+  for (const bad of [0, -5, "110000", PENDING_MS + 1, null]) assert.equal(pendingMs({ coucou_wait_ms: bad }), PENDING_MS);
 });

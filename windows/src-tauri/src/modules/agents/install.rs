@@ -62,7 +62,7 @@ fn short_dir(dir: &Path) -> Option<PathBuf> {
 fn entry_command(style: Style, e: &Value) -> impl Iterator<Item = &str> {
     let inner: Vec<&Value> = match style {
         Style::Nested { .. } => e.get("hooks").and_then(Value::as_array).map(|a| a.iter().collect()).unwrap_or_default(),
-        Style::Flat => vec![e],
+        Style::Flat | Style::Group => vec![e],
     };
     inner.into_iter().filter_map(|h| h.get("command").and_then(Value::as_str))
 }
@@ -111,9 +111,33 @@ fn list_of(hooks: &Map<String, Value>, event: &str) -> Result<Vec<Value>, String
     }
 }
 
+/// Antigravity's `coucou` group, if Coucou wrote it (it runs the relay on our channel).
+fn group_is_ours(group: &Value) -> bool {
+    let text = group.to_string();
+    text.contains(MARK) && text.contains(CHANNEL)
+}
+
+fn group_block(events: &[(&str, u64)], command: &str) -> Value {
+    let mut block = Map::new();
+    for (event, timeout) in events {
+        let h = json!({ "type": "command", "command": format!("{command} {event}"), "timeout": timeout });
+        let entry = if event.ends_with("ToolUse") { json!({ "matcher": "*", "hooks": [h] }) } else { h };
+        block.insert((*event).into(), json!([entry]));
+    }
+    Value::Object(block)
+}
+
 /// The file with our hooks added (replacing older ones of ours); everything else untouched.
 pub fn merged(def: &AgentDef, existing: &Value, command: &str) -> Result<Value, String> {
     let Kind::JsonMerge { events, style, .. } = def.kind else { return Err("agente sem arquivo mesclável".into()) };
+    if let Style::Group = style {
+        let mut root = existing.as_object().cloned().unwrap_or_default();
+        if root.get("coucou").is_some_and(|g| !group_is_ours(g)) {
+            return Err("Já existe um grupo de hooks \"coucou\" que o Coucou não escreveu — nada será alterado.".into());
+        }
+        root.insert("coucou".into(), group_block(events, command));
+        return Ok(Value::Object(root));
+    }
     let mut root = existing.as_object().cloned().unwrap_or_default();
     let mut hooks = hooks_of(existing)?;
     for (event, timeout) in events {
@@ -126,7 +150,7 @@ pub fn merged(def: &AgentDef, existing: &Value, command: &str) -> Result<Value, 
                 }
                 json!({ "hooks": [h] })
             }
-            Style::Flat => json!({ "command": command, "timeout": timeout }),
+            Style::Flat | Style::Group => json!({ "command": command, "timeout": timeout }),
         });
         hooks.insert((*event).into(), Value::Array(list));
     }
@@ -141,6 +165,12 @@ pub fn merged(def: &AgentDef, existing: &Value, command: &str) -> Result<Value, 
 pub fn without_ours(def: &AgentDef, existing: &Value) -> Result<Value, String> {
     let Kind::JsonMerge { style, .. } = def.kind else { return Err("agente sem arquivo mesclável".into()) };
     let mut root = existing.as_object().cloned().unwrap_or_default();
+    if let Style::Group = style {
+        if root.get("coucou").is_some_and(group_is_ours) {
+            root.remove("coucou");
+        }
+        return Ok(Value::Object(root));
+    }
     let mut hooks = hooks_of(existing)?;
     let mut changed = false;
     for event in hooks.keys().cloned().collect::<Vec<_>>() {
@@ -165,6 +195,9 @@ pub fn without_ours(def: &AgentDef, existing: &Value) -> Result<Value, String> {
 
 pub fn hooked_json(def: &AgentDef, existing: &Value) -> bool {
     let Kind::JsonMerge { style, .. } = def.kind else { return false };
+    if let Style::Group = style {
+        return existing.get("coucou").is_some_and(group_is_ours);
+    }
     existing
         .get("hooks")
         .and_then(Value::as_object)
@@ -370,6 +403,28 @@ mod tests {
     }
 
     #[test]
+    fn antigravity_gets_its_own_group_and_nothing_else_changes() {
+        let def = find("antigravity").unwrap();
+        let existing = json!({ "mine": { "Stop": [{ "type": "command", "command": "my.cmd" }] } });
+        let on = merged(def, &existing, &cmd("antigravity")).unwrap();
+        assert_eq!(on["mine"], existing["mine"]);
+        let pre = &on["coucou"]["PreToolUse"][0];
+        assert_eq!(pre["matcher"], "*");
+        assert_eq!(pre["hooks"][0]["timeout"], 120);
+        assert!(pre["hooks"][0]["command"].as_str().unwrap().ends_with("--format antigravity PreToolUse"));
+        assert_eq!(on["coucou"]["Stop"][0]["timeout"], 10);
+        assert!(on["coucou"]["Stop"][0].get("matcher").is_none(), "lifecycle events take the handler itself");
+        assert!(hooked_json(def, &on));
+        assert_eq!(merged(def, &on, &cmd("antigravity")).unwrap(), on, "installing twice does not stack");
+        assert_eq!(without_ours(def, &on).unwrap(), existing);
+        // A group named coucou that is not ours is never touched.
+        let theirs = json!({ "coucou": { "Stop": [{ "command": "x" }] } });
+        assert!(merged(def, &theirs, &cmd("antigravity")).is_err());
+        assert_eq!(without_ours(def, &theirs).unwrap(), theirs);
+        assert!(!hooked_json(def, &theirs));
+    }
+
+    #[test]
     fn an_odd_hooks_value_is_refused_not_overwritten() {
         let def = find("codex").unwrap();
         assert!(merged(def, &json!({ "hooks": [] }), &cmd("codex")).is_err());
@@ -380,7 +435,7 @@ mod tests {
     #[test]
     fn approval_flags_follow_the_verified_hooks() {
         let blocking: Vec<_> = super::super::catalog::AGENTS.iter().filter(|a| a.blocking).map(|a| a.id).collect();
-        assert_eq!(blocking, ["codex", "cursor"]);
+        assert_eq!(blocking, ["codex", "cursor", "antigravity"]);
         // A non-blocking agent never gets the event that waits.
         let Kind::JsonMerge { events, .. } = find("gemini").unwrap().kind else { panic!() };
         assert!(events.iter().all(|(e, _)| *e != "PermissionRequest"));

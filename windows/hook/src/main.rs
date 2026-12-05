@@ -94,8 +94,13 @@ fn main() {
         std::process::exit(0)
     };
 
-    // Only a permission request waits for a human, so only it gets the long budget.
-    let budget = if waits_for_answer { DECISION_BUDGET } else { FIRE_AND_FORGET_BUDGET };
+    // Only a permission request waits for a human, so only it gets the long budget. Antigravity stops
+    // waiting on its hook at 120 s, so it is answered before that ("ask": its own prompt).
+    let budget = match (waits_for_answer, format) {
+        (true, Format::Antigravity) => Duration::from_millis(formats::AGY_BUDGET_MS),
+        (true, _) => DECISION_BUDGET,
+        _ => FIRE_AND_FORGET_BUDGET,
+    };
 
     // The worker owns every blocking call. If it overruns the budget we simply
     // stop listening and exit: the process dying takes the pipe handle with it.

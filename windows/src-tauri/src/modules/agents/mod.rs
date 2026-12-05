@@ -1,10 +1,11 @@
-// Agents: Codex, Cursor, Gemini CLI, Copilot CLI and OpenCode on the island. Their hooks talk to the
+// Agents: Codex, Cursor, Antigravity, Gemini CLI, Copilot CLI and OpenCode on the island. Their hooks talk to the
 // relay on the channel "agents"; this side validates who is talking, forwards the event to the island,
 // and installs or removes the hook files (always preview + backup + click, see install.rs).
 //
 // Approval exists only where a blocking hook is known to work (catalog `blocking`). The only words that
 // go back are `allow` and `deny`; anything else declines, and the agent asks in its own window.
 
+mod agy_rules;
 mod catalog;
 mod install;
 
@@ -55,8 +56,21 @@ fn deliver(app: &AppHandle, payload: Value) {
         relay::decline(app, id);
         return;
     }
+    // Antigravity asks about every shell command: a card only for one none of its own rules covers.
+    if let (Some(id), true) = (&request, def.id == "antigravity" && !agy_needs_card(&payload, &platform::home_dir())) {
+        relay::decline(app, id);
+        return;
+    }
     log::line(format!("agents {} {}", payload["hook_event_name"].as_str().unwrap_or(""), def.id));
     let _ = app.emit_to(WINDOW_LABEL, "agents-hook", payload);
+}
+
+/// An Antigravity shell command its own allow/deny rules do not decide. Anything else (another tool,
+/// a rule that covers it) is declined at once and Antigravity applies its rule or asks in its prompt.
+fn agy_needs_card(payload: &Value, home: &std::path::Path) -> bool {
+    let command = payload.pointer("/tool_input/command").and_then(Value::as_str).unwrap_or_default().trim();
+    let cwd = payload.get("cwd").and_then(Value::as_str).unwrap_or_default();
+    !command.is_empty() && agy_rules::AgyRules::load(home, cwd).verdict(command) == agy_rules::Verdict::Unknown
 }
 
 /// The word that goes back to the relay, or None (= decline). Exactly `allow` or `deny`.
@@ -190,6 +204,20 @@ mod tests {
         assert!(waits(&json!({ "coucou_wait": true })));
         assert!(!waits(&json!({ "hook_event_name": "PermissionRequest" })));
         assert_eq!(CHANNEL.name, "agents");
+    }
+
+    #[test]
+    fn antigravity_card_only_for_a_command_no_rule_covers() {
+        let home = std::env::temp_dir().join(format!("coucou-agy-{}", std::process::id()));
+        std::fs::create_dir_all(home.join(".gemini/antigravity-cli")).unwrap();
+        std::fs::write(home.join(".gemini/antigravity-cli/settings.json"), r#"{"permissions":{"allow":["command(ls)"],"deny":["command(rm -rf)"]}}"#).unwrap();
+        let p = |c: &str| json!({ "tool_input": { "command": c }, "cwd": "C:/w" });
+        assert!(agy_needs_card(&p("npm install"), &home));
+        assert!(!agy_needs_card(&p("ls -la"), &home));
+        assert!(!agy_needs_card(&p("rm -rf build"), &home));
+        assert!(!agy_needs_card(&p("  "), &home));
+        assert!(!agy_needs_card(&json!({}), &home));
+        let _ = std::fs::remove_dir_all(&home);
     }
 
     #[test]
