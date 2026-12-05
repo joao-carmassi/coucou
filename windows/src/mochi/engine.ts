@@ -586,6 +586,8 @@ export class BotEngine {
       this.particles.length > 0 ||
       this.cfg.bounces || this.cfg.scans || this.cfg.breathes || this.cfg.zz || this.cfg.sweat ||
       this.isMini ||
+      // Dizzy sways and its spiral eyes spin with time: the loop must not stop when the sway crosses its target.
+      this.state === "dizzy" || (this.eyeOverride ?? this.cfg.eye) === "spiral" ||
       this.level > 0.001 ||
       Math.abs(this.tgYaw - this.yaw) > 0.002 ||
       Math.abs(this.tgPitch - this.pitch) > 0.002 ||

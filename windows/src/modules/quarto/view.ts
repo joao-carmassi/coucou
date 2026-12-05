@@ -72,7 +72,7 @@ export function buildRoomView(ctx: ViewContext): ViewHost {
   const logos = new Map<RoomToolId, HTMLCanvasElement>();
   const canvas = h("canvas", { style: "position:absolute;inset:0;width:100%;height:100%;cursor:default" }) as HTMLCanvasElement;
   const el = view(canvas);
-  el.style.cssText += ";position:relative;overflow:hidden;border-radius:14px";
+  el.style.cssText += ";overflow:hidden;border-radius:14px"; // .view is already absolute, inset 0
   const sky = document.createElement("canvas");
   const mochi: MochiSprite = api.mochi.sprite();
   mochi.setState("sleeping", true);
@@ -257,7 +257,19 @@ export function buildRoomView(ctx: ViewContext): ViewHost {
     c.restore();
   }
 
-  return { el, sync: () => {}, tick: draw };
+  // The island's loop stops when its own Mochi rests: while the room is open, an invisible overlay keeps it going
+  // (its frame returns true) and draws the scene.
+  const open = () => api.island.mode() === "expanded" && api.island.view() === "quarto";
+  api.island.overlay({
+    el: h("i", { style: "display:none" }),
+    active: open,
+    frame(nowMs) {
+      if (!open()) return false;
+      draw(nowMs);
+      return true;
+    },
+  });
+  return { el, sync: () => api.island.redraw() };
 }
 
 // ── What moves, in the picture's pixels ──────────────────────────────────────

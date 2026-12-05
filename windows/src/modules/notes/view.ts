@@ -33,10 +33,10 @@ export function buildNotesView(): ViewHost {
   const sub = paneSub();
   const rec = h("button", { class: "btn primary" }) as HTMLButtonElement;
   const folder = h("button", { class: "btn secondary", text: "Abrir pasta", onclick: () => void NotesBridge.openFolder() });
-  const note = h("div", { class: "hint", style: "padding:2px 0 6px" });
+  const note = h("div", { class: "hint", style: "padding:2px 13px 6px" }); // 13 px: the inset of the tab title and the rows
   const head = paneHead(paneTab(h("b", { text: "Notas" })), h("div", { class: "grow" }), sub);
   const list = paneList();
-  const main = paneMain(head, h("div", { style: "display:flex;gap:8px;align-items:center;padding:6px 0" }, rec, folder), note, list);
+  const main = paneMain(head, h("div", { style: "display:flex;gap:8px;align-items:center;padding:8px 13px 4px" }, rec, folder), note, list);
   const el = panel({ main, side: { title: "Notetaker", sub: "chamadas" } });
 
   rec.addEventListener("click", () => {
@@ -47,7 +47,9 @@ export function buildNotesView(): ViewHost {
 
   const draw = () => {
     const live = Notes.live;
-    rec.textContent = live ? `■ Parar · ${elapsed(Date.now() - live.start)}` : "● Gravar chamada";
+    // A drawn mark, not a glyph: "●" / "■" sit on the text baseline, below the button's centre.
+    const mark = h("i", { style: `display:inline-block;width:8px;height:8px;background:#F4505E;border-radius:${live ? 2 : 4}px` });
+    rec.replaceChildren(mark, h("span", { text: live ? `Parar · ${elapsed(Date.now() - live.start)}` : "Gravar chamada" }));
     sub.textContent = live ? "gravando microfone + som do PC" : "";
     note.textContent = Notes.error || Notes.step;
     note.style.color = Notes.error ? "#F4505E" : "";
