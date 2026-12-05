@@ -55,14 +55,6 @@ export async function send(api: IslandApi) {
   }
 }
 
-const NAMES: Record<string, string> = { pt: "português", en: "inglês", es: "espanhol", fr: "francês", de: "alemão", it: "italiano" };
-
-/** What to tell the user to speak: the light engine is English-only, whisper follows the chosen language. */
-export function speakHint(engine: string, language: string): string {
-  if (engine !== "whisper") return "Fale em inglês";
-  return NAMES[language] ? `Fale em ${NAMES[language]}` : "Fale no seu idioma";
-}
-
 export function buildVoiceView(ctx: ViewContext): ViewHost {
   const title = h("div", { class: "title" });
   const sub = h("div", { class: "sub" });
@@ -79,7 +71,6 @@ export function buildVoiceView(ctx: ViewContext): ViewHost {
     el,
     sync() {
       clear(actions);
-      const cfg = ctx.api.settings<{ voiceEngine: string; voiceLanguage: string }>();
       const canSend = !!ctx.api.use<LaunchPrompt>(CLAUDE_SERVICE.launchPrompt);
       meter.style.display = Voice.phase === "listening" ? "" : "none";
       sub.textContent = "";
@@ -90,7 +81,7 @@ export function buildVoiceView(ctx: ViewContext): ViewHost {
       switch (Voice.phase) {
         case "listening":
           title.textContent = "● Microfone aberto";
-          sub.textContent = `${speakHint(cfg.voiceEngine, cfg.voiceLanguage)}, sem pressa. Enter ou atalho finaliza · Esc cancela.`;
+          sub.textContent = "Fale no seu idioma, sem pressa. Enter ou atalho finaliza · Esc cancela.";
           actions.append(button("Finalizar", "secondary", () => void VoiceBridge.voiceStop()));
           break;
         case "transcribing":

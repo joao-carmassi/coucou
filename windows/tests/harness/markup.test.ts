@@ -109,6 +109,13 @@ const DATA: Record<string, Record<string, unknown>> = {
     { title: "Call de produto", start: "2026-03-12T15:30:00Z" },
     { title: "Reunião", start: "2026-03-11T09:00:00Z" },
   ] },
+  integration_gitlab: {
+    login: "joao", profileUrl: "https://gitlab.com/joao",
+    review: [{ id: "grp/app!12", title: "Fix login redirect", url: "https://gitlab.com/grp/app/-/merge_requests/12", repo: "grp/app", number: 12, draft: false, ci: "failure" }],
+    mine: [{ id: "grp/api!3", title: "New billing API", url: "https://gitlab.com/grp/api/-/merge_requests/3", repo: "grp/api", number: 3, draft: true, ci: "pending" }],
+    ci: [{ repo: "grp/app", url: "https://gitlab.com/grp/app", branch: "main", ci: "failure" }, { repo: "grp/api", url: "https://gitlab.com/grp/api", branch: "main", ci: "success" }],
+  },
+  integration_gitea: { login: "joao", profileUrl: "https://git.example.com/joao", review: [], mine: [], ci: [] },
 };
 
 describe("integrations cards", () => {

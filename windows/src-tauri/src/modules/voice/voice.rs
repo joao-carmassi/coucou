@@ -1,28 +1,22 @@
 // Voice input: a global hotkey toggles the microphone; the recording runs through silence until
 // the user ends it (hotkey again or Enter on the card; Esc cancels) or the 10-minute safety cap hits, then is transcribed on-device
-// by Cactus' `needle.exe` + `whistle.cact` (English) or whisper.cpp's `whisper-cli` (several languages, see whisper.rs); both run as a child process on a temp WAV
-// (telemetry off), and the text goes to the island, which shows it on a card. Nothing is sent anywhere by
-// this module; the model files are fetched only on the Settings button, pinned and SHA-256 checked.
+// by Parakeet through sherpa-onnx's command-line program (engine.rs), started for the take and gone after it,
+// and the text goes to the island, which shows it on a card. Nothing is sent anywhere by this module; the
+// engine is fetched only on the Settings button, pinned and SHA-256 checked.
 //
 // shortcut: a fixed loudness threshold (QUIET) only decides "was anything said at all"; a noisy room
 // needs an adaptive threshold. There is no silence/no-speech auto-stop on purpose.
 
-use std::io::{Read, Write};
-use std::os::windows::process::CommandExt;
-use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use serde::Serialize;
-use sha2::{Digest, Sha256};
 use tauri::{AppHandle, Emitter, Manager};
 use windows::Win32::Media::Audio::*;
 use windows::Win32::System::Com::*;
 
-use super::cfg::Engine;
-use super::whisper;
+use super::engine;
 use crate::core::host::{blocking, ModuleCtx, ModuleHost};
 use crate::core::hotkeys;
 use crate::core::settings::Settings;
@@ -31,56 +25,18 @@ const RATE: usize = 16_000;
 /// Hard safety cap so a forgotten recording cannot grow forever (~38 MB of f32); the only automatic stop.
 const MAX_RECORD: usize = 10 * 60 * RATE;
 const QUIET: f32 = 0.012;
-const ENGINE_TIMEOUT: Duration = Duration::from_secs(180); // up to 10 min of audio
 
 #[derive(Serialize, Default)]
 #[serde(rename_all = "camelCase")]
 pub struct VoiceStatus {
+    /// Parakeet and its programs are installed and verified.
     pub ready: bool,
-    /// whisper.cpp binary + model are installed and verified.
-    pub whisper_ready: bool,
+    /// The Notetaker's voice separation is installed too.
+    pub diarizer_ready: bool,
+    pub download_mb: u64,
     pub listening: bool,
     /// Why a hotkey could not be registered ("" = fine).
     pub hotkey_error: String,
-}
-
-struct ModelFile {
-    name: &'static str,
-    url: &'static str,
-    sha256: &'static str,
-    max: usize,
-}
-// Pinned to repository revisions; copied from the Lintel reference (whistle.rs).
-const FILES: [ModelFile; 2] = [
-    ModelFile {
-        name: "whistle.cact",
-        url: "https://huggingface.co/Cactus-Compute/whistle/resolve/ca5287601bef25af26dcf2e1b2bdc0843a7c19e5/whistle.cact",
-        sha256: "b6e02f048568ac5d01a2042556c658061e699acbc0aa2a1439f52f3d461dffeb",
-        max: 20 << 20,
-    },
-    ModelFile {
-        name: "needle.exe",
-        url: "https://huggingface.co/Cactus-Compute/needle3/resolve/93e88ede867e4311c39151285e74df513e4b835b/windows-x86_64/needle.exe",
-        sha256: "47cd411a022d22e393d87ce091848fd446e6d25df2ce31b12a7328337557c85b",
-        max: 4 << 20,
-    },
-];
-
-fn hex(d: impl AsRef<[u8]>) -> String {
-    d.as_ref().iter().map(|b| format!("{b:02x}")).collect()
-}
-fn dir() -> PathBuf {
-    crate::core::settings::local_dir().join("voice")
-}
-/// The hash check reads ~24 MB: remember a pass (download() resets it).
-static VERIFIED: AtomicBool = AtomicBool::new(false);
-fn ready(dir: &Path) -> bool {
-    if VERIFIED.load(Ordering::SeqCst) {
-        return true;
-    }
-    let ok = FILES.iter().all(|f| std::fs::read(dir.join(f.name)).is_ok_and(|b| hex(Sha256::digest(&b)) == f.sha256));
-    VERIFIED.store(ok, Ordering::SeqCst);
-    ok
 }
 
 fn emit_state(app: &AppHandle, state: &str, message: &str) {
@@ -142,8 +98,9 @@ pub fn voice_cancel() {
 #[tauri::command]
 pub async fn voice_model_status() -> VoiceStatus {
     blocking(|| VoiceStatus {
-        ready: ready(&dir()),
-        whisper_ready: whisper::ready(),
+        ready: engine::ready(),
+        diarizer_ready: engine::diarizer_ready(),
+        download_mb: engine::download_mb(),
         listening: CAPTURING.load(Ordering::SeqCst),
         hotkey_error: hotkeys::error(),
     })
@@ -151,33 +108,28 @@ pub async fn voice_model_status() -> VoiceStatus {
     .unwrap_or_default()
 }
 
-/// Settings → "Baixar Whisper". Emits `voice-download` {file, received, total}.
-#[tauri::command]
-pub async fn voice_download_whisper(app: AppHandle) -> Result<(), String> {
-    app.state::<ModuleHost>().require("voice")?;
-    whisper::download(app).await
-}
-
-/// Settings → "Baixar modelo". Emits `voice-download` {file, received, total} as it goes.
+/// Settings → "Baixar Parakeet". Emits `voice-download` {file, received, total} as it goes.
 #[tauri::command]
 pub async fn voice_download_model(app: AppHandle) -> Result<(), String> {
     app.state::<ModuleHost>().require("voice")?;
-    download(app).await
+    engine::download(app).await
 }
 
 // ── Capture + transcription ──────────────────────────────────────────────────
 
-/// Engine + language, copied from the settings by `configure` (module start and every apply).
-static CFG: Mutex<(Engine, &'static str)> = Mutex::new((Engine::Whistle, "auto"));
+/// "Silenciar outros apps", copied from the settings by `configure` (module start and every apply).
+static HUSH: AtomicBool = AtomicBool::new(true);
 
 pub fn configure(s: &Settings) {
-    *CFG.lock().unwrap_or_else(PoisonError::into_inner) = (super::cfg::engine(s), super::cfg::language(s));
-}
-fn current() -> (Engine, &'static str) {
-    *CFG.lock().unwrap_or_else(PoisonError::into_inner)
+    HUSH.store(super::cfg::hush(s), Ordering::SeqCst);
 }
 
 static CAPTURING: AtomicBool = AtomicBool::new(false);
+
+/// The microphone is taken by a dictation (the Notetaker waits for it to end).
+pub fn capturing() -> bool {
+    CAPTURING.load(Ordering::SeqCst)
+}
 static STOP: AtomicBool = AtomicBool::new(false);
 static CANCEL: AtomicBool = AtomicBool::new(false);
 
@@ -240,9 +192,10 @@ fn start(app: &AppHandle, mode: Mode) -> Result<(), String> {
     let host = app.state::<ModuleHost>();
     host.require("voice")?;
     let ctx: Arc<ModuleCtx> = host.ctx("voice").ok_or("O módulo Voz está desligado nas Configurações.")?;
-    let d = dir();
-    let (engine, lang) = current();
-    if !(if engine == Engine::Whisper { whisper::ready() } else { ready(&d) }) {
+    if super::notes::recording() {
+        return Err("O Notetaker está gravando: pare a gravação para ditar.".into());
+    }
+    if !engine::ready() {
         return Err("Modelo de voz ausente: baixe em Configurações → Voz.".into());
     }
     if CAPTURING.swap(true, Ordering::SeqCst) {
@@ -258,12 +211,15 @@ fn start(app: &AppHandle, mode: Mode) -> Result<(), String> {
         };
         state("listening");
         let max = if matches!(mode, Mode::Flow { .. }) { super::flow::MAX_SECS * RATE } else { MAX_RECORD };
-        let recorded = record(&app, &module_stop, max);
+        let recorded = {
+            let _quiet = super::hush::hush(HUSH.load(Ordering::SeqCst)); // the other apps' sound comes back when the mic closes
+            record(&app, &module_stop, max)
+        };
         super::flow::ACTIVE.store(false, Ordering::SeqCst); // Esc is Esc again
         let result = recorded.and_then(|pcm| match pcm {
             Some(pcm) if !CANCEL.load(Ordering::SeqCst) => {
                 state("transcribing");
-                transcribe(engine, lang, &d, &pcm, &module_stop).map(Some)
+                engine::transcribe(&pcm, &module_stop).map(|t| Some((t, String::new())))
             }
             _ => Ok(None),
         });
@@ -373,180 +329,5 @@ fn record(app: &AppHandle, module_stop: &AtomicBool, max: usize) -> Result<Optio
         let _ = ac.Stop(); // the microphone is closed before the engine runs
         out?;
         Ok(spoke.then_some(phrase))
-    }
-}
-
-fn wav(pcm: &[f32]) -> Vec<u8> {
-    let n = (pcm.len() * 2) as u32;
-    let mut v = Vec::with_capacity(44 + n as usize);
-    v.extend(b"RIFF");
-    v.extend((36 + n).to_le_bytes());
-    v.extend(b"WAVEfmt ");
-    v.extend(16u32.to_le_bytes());
-    v.extend(1u16.to_le_bytes());
-    v.extend(1u16.to_le_bytes());
-    v.extend(16000u32.to_le_bytes());
-    v.extend(32000u32.to_le_bytes());
-    v.extend(2u16.to_le_bytes());
-    v.extend(16u16.to_le_bytes());
-    v.extend(b"data");
-    v.extend(n.to_le_bytes());
-    for s in pcm {
-        v.extend(((s.clamp(-1.0, 1.0) * 32767.0) as i16).to_le_bytes());
-    }
-    v
-}
-
-struct Temp(PathBuf);
-impl Drop for Temp {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_file(&self.0);
-    }
-}
-
-/// Runs the engine to completion with stdout captured. Err on timeout or module stop (the child is killed).
-fn run(mut cmd: Command, module_stop: &AtomicBool) -> Result<(Option<i32>, Vec<u8>), String> {
-    let mut child = cmd
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::null())
-        .creation_flags(0x0800_0000) // CREATE_NO_WINDOW
-        .spawn()
-        .map_err(|e| e.to_string())?;
-    // Read on a thread so a chatty engine cannot fill the pipe while we wait on it.
-    let mut pipe = child.stdout.take();
-    // Scoped: the reader cannot outlive this call (itself running on a ctx.spawn thread).
-    let (code, out) = std::thread::scope(|s| {
-        let reader = s.spawn(move || {
-            let mut out = Vec::new();
-            if let Some(p) = pipe.as_mut() {
-                let _ = p.read_to_end(&mut out);
-            }
-            out
-        });
-        let deadline = Instant::now() + ENGINE_TIMEOUT;
-        let code = loop {
-            match child.try_wait() {
-                Ok(Some(status)) => break Some(status.code()),
-                Ok(None) if Instant::now() < deadline && !module_stop.load(Ordering::SeqCst) => {
-                    std::thread::sleep(Duration::from_millis(25))
-                }
-                _ => {
-                    let _ = child.kill();
-                    let _ = child.wait();
-                    break None;
-                }
-            }
-        };
-        (code, reader.join().unwrap_or_default())
-    });
-    let Some(code) = code else { return Err("O motor de voz não respondeu a tempo.".into()) };
-    Ok((code, out))
-}
-
-/// (text, language). The clip lives in a temp file only while the engine runs.
-fn transcribe(engine: Engine, lang: &str, dir: &Path, pcm: &[f32], module_stop: &AtomicBool) -> Result<(String, String), String> {
-    let whisper_on = engine == Engine::Whisper;
-    if !(if whisper_on { whisper::ready() } else { ready(dir) }) {
-        return Err("Modelo de voz ausente ou corrompido.".into());
-    }
-    let tmp = Temp(std::env::temp_dir().join(format!("coucou-voice-{}.wav", std::process::id())));
-    std::fs::write(&tmp.0, wav(pcm)).map_err(|e| e.to_string())?;
-    if whisper_on {
-        let mut cmd = Command::new(whisper::exe());
-        cmd.args(whisper::args(lang, &tmp.0, &whisper::model(), whisper::threads())).current_dir(whisper::dir().join("bin").join("Release"));
-        let (code, out) = run(cmd, module_stop)?;
-        drop(tmp);
-        if code != Some(0) {
-            return Err(format!("O motor de voz falhou (código {code:?})."));
-        }
-        let text = whisper::parse_stdout(&String::from_utf8_lossy(&out));
-        return Ok((text, if lang == "auto" { String::new() } else { lang.to_string() }));
-    }
-    let mut cmd = Command::new(dir.join("needle.exe"));
-    cmd.arg("--model").arg(dir.join("whistle.cact")).arg("--audio").arg(&tmp.0).env("NEEDLE_TELEMETRY", "0").env("DO_NOT_TRACK", "1").current_dir(dir);
-    let (code, out) = run(cmd, module_stop)?;
-    drop(tmp);
-    let stdout = String::from_utf8_lossy(&out).into_owned();
-    let v = stdout
-        .lines()
-        .rev()
-        .find_map(|l| serde_json::from_str::<serde_json::Value>(l.trim()).ok().filter(|v| v.get("text").is_some()))
-        .ok_or_else(|| format!("O motor de voz não devolveu texto (código {code:?})."))?;
-    Ok((v["text"].as_str().unwrap_or("").trim().to_string(), v["language"].as_str().unwrap_or("").to_string()))
-}
-
-// ── Download (Settings button only) ──────────────────────────────────────────
-
-async fn download(app: AppHandle) -> Result<(), String> {
-    VERIFIED.store(false, Ordering::SeqCst); // files are about to change
-    let d = dir();
-    std::fs::create_dir_all(&d).map_err(|e| e.to_string())?;
-    // Redirects (Hugging Face → its CDN) are followed only over https.
-    let client = reqwest::Client::builder()
-        .redirect(reqwest::redirect::Policy::custom(|a| {
-            if a.url().scheme() == "https" && a.previous().len() < 5 { a.follow() } else { a.error("redirecionamento fora de https") }
-        }))
-        .timeout(Duration::from_secs(600))
-        .build()
-        .map_err(|e| e.to_string())?;
-    for f in &FILES {
-        let path = d.join(f.name);
-        if std::fs::read(&path).is_ok_and(|b| hex(Sha256::digest(&b)) == f.sha256) {
-            continue;
-        }
-        let mut resp = client.get(f.url).send().await.map_err(|e| e.to_string())?;
-        if resp.url().scheme() != "https" {
-            return Err("download redirecionado para fora de https".into());
-        }
-        if !resp.status().is_success() {
-            return Err(format!("{}: HTTP {}", f.name, resp.status().as_u16()));
-        }
-        let total = resp.content_length().unwrap_or(0);
-        let part = d.join(format!("{}.part", f.name));
-        let fetched: Result<String, String> = async {
-            let mut out = std::fs::File::create(&part).map_err(|e| e.to_string())?;
-            let (mut hash, mut received) = (Sha256::new(), 0u64);
-            while let Some(piece) = resp.chunk().await.map_err(|e| e.to_string())? {
-                received += piece.len() as u64;
-                if received > f.max as u64 {
-                    return Err(format!("{}: maior do que deveria", f.name));
-                }
-                hash.update(&piece);
-                out.write_all(&piece).map_err(|e| e.to_string())?;
-                let _ = app.emit("voice-download", serde_json::json!({ "file": f.name, "received": received, "total": total }));
-            }
-            Ok(hex(hash.finalize()))
-        }
-        .await;
-        match fetched {
-            Ok(h) if h == f.sha256 => std::fs::rename(&part, &path).map_err(|e| e.to_string())?,
-            other => {
-                let _ = std::fs::remove_file(&part);
-                return Err(other.err().unwrap_or_else(|| format!("{}: checksum não confere, arquivo apagado", f.name)));
-            }
-        }
-    }
-    Ok(())
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn wav_header_and_length() {
-        let w = wav(&[0.0, 1.0, -1.0]);
-        assert_eq!(&w[..4], b"RIFF");
-        assert_eq!(w.len(), 44 + 6);
-        assert_eq!(i16::from_le_bytes([w[46], w[47]]), 32767);
-    }
-
-    #[test]
-    fn pinned_files_are_https_sha256() {
-        for f in &FILES {
-            assert!(f.url.starts_with("https://"));
-            assert_eq!(f.sha256.len(), 64);
-        }
     }
 }

@@ -132,18 +132,24 @@ its diff) and the end of the session transcript (title and last message).
 
 - **Timer:** pick minutes (or a stopwatch), then **Iniciar**. A sound and a note
   mark the end.
-- **Voice:** English only. The hotkey opens the microphone and it keeps recording through
+- **Voice:** 25 languages (Portuguese included), the spoken one found by itself. The hotkey opens the microphone and it keeps recording through
   silence until you end it: press the hotkey again or **Enter** (**Esc** cancels and drops the
   audio). There is no silence or no-speech auto-stop; the only automatic stop is a hard safety cap of
-  10 minutes so a forgotten recording cannot grow forever. `needle.exe` with the `whistle.cact` model
-  (Cactus, telemetry off) transcribes it on your PC, and the text appears inline
+  10 minutes so a forgotten recording cannot grow forever. NVIDIA's Parakeet, run by sherpa-onnx's own
+  command-line program only for the take (no model stays in memory), transcribes it on your PC, and the text appears inline
   on the same voice card that showed "listening" (no separate review page), with no timer:
   **Enter** opens a new Claude Code session with it, **Esc** drops it, **Aguardar** hides the island
   but keeps the transcript (hover the island or press the hotkey to bring the card back; the island
   is not kept awake and no timer runs while it waits). The island takes focus and listens for
-  Enter/Esc only while listening or while the card is showing. The
-  model (~20 MB) is downloaded only from the button **Baixar modelo** in Settings →
-  Voz, from huggingface.co, pinned and SHA-256 checked, into `%LOCALAPPDATA%\Coucou\voice`.
+  Enter/Esc only while listening or while the card is showing. While the microphone is open the other apps are muted in the Windows mixer (Settings → Voz →
+  Silenciar outros apps, on by default). The engine (~730 MB: sherpa-onnx from github.com, Parakeet and
+  the Notetaker's voice separation from huggingface.co) is downloaded only from the button **Baixar
+  Parakeet** in Settings → Voz, pinned and SHA-256 checked, into `%LOCALAPPDATA%\Coucou\voice\parakeet`.
+- **Notetaker** (module `notes`, needs Voz): tab **Notas** or `Ctrl+Alt+N` records a call, your
+  microphone and what the PC plays (no bot joins: tell the others). When stopped, the PC side is split
+  by voice, everything is transcribed by Parakeet, your own `claude -p` writes title, summary and to-dos,
+  and the note lands in `Documents\Coucou\Notas` as Markdown; the audio is then deleted. Use
+  headphones (no echo cancelling). Stops by itself after 15 minutes of silence or 4 hours.
 
 ## Integrations and keys
 

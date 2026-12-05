@@ -5,11 +5,10 @@
   "order": 5,
   "settingsDefaults": {
     "voiceHotkey": "Ctrl+Alt+V",
-    "voiceEngine": "whistle",
-    "voiceLanguage": "auto",
     "voiceFlowEnabled": false,
-    "voiceAssistHotkey": "",
-    "voiceSpeak": false
+    "voiceAssistHotkey": "Ctrl+Alt+Space",
+    "voiceSpeak": false,
+    "voiceHush": true
   },
   "presets": [
     "tudo",

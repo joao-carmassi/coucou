@@ -219,7 +219,7 @@ Nothing below is verified at runtime beyond the checks in `docs/idle-baseline.md
 | media | ON | Mochi drag-out ghost lives in the module (core hooks: `mochiDrop`, `Overlay.cursor(down)`). `attach_window` and the core `inbox_ingest` share `core/inbox.rs` |
 | upload | ON, requires claude | The drop animation starts after the island opens |
 | timer | OFF | Countdown and stopwatch |
-| voice | OFF, requires claude | English only (Cactus `needle.exe` + Whistle model). The "go to alert" hotkey belongs to claude |
+| voice | OFF | Parakeet (25 languages) through sherpa-onnx's CLI, see "voz, Parakeet". The "go to alert" hotkey belongs to claude |
 | github, vercel, stripe, n8n, resend, calcom, notion | OFF | One module per service (group "Integrações"). One shared scheduler, no task while none is on. Services used: `board.card`, `board.news`, `board.focus`; hook, `avatar.tint` |
 
 Known limit: the compact grid shows at most 4 mini pills (display limit, not a limit on modules).
@@ -688,8 +688,17 @@ Prices of chosen coins; portfolio value from Coinbase and OKX through READ-ONLY 
 - **Flow**: the hotkey emits `voice-assist-hotkey`; the island calls `voice_start(mode="assist")` (the card shows the take as usual); `voice-text {text, language, mode}` has `mode: "assist" | "card"`. `logic.ts` `match(text, actions)`: lowercase, no accents, drops "por favor", "ok coucou" and glue words; score = share of the spoken words found in title + keywords; runs only a best score >= 0.6 that leads the runner-up by >= 0.15 (a tie runs nothing). Match: `api.actions.run(key)` and a notice "Feito: <título>". No match: the voice card in review with the text ("Enviar" when the claude module is on, else "Copiar"). A plain take (`mode` card) never runs an action.
 - **`voiceSpeak`**: `voice_speak(text)` (gated by `require("voice")`, 200 characters at most) speaks the confirmation with SAPI `ISpVoice` and the system default voice on a `ctx.spawn` thread (COM MTA); it stops when the module stops.
 - **Not built**: wake word (user decision); spoken answers to questions (`shortcut: actions only, add a "voice.answer" service when a second module asks for it`); app launching or shell (nothing outside registered actions).
-- **Commands / events (voice)**: `voice_start(mode?)`, `voice_speak`, `voice_download_whisper`; `voice-flow`, `voice-assist-hotkey`, `voice-text.mode`.
+- **Commands / events (voice)**: `voice_start(mode?)`, `voice_speak`, `voice_download_model`; `voice-flow`, `voice-assist-hotkey`, `voice-text.mode`.
 - **Not verified here**: a real assistant take by microphone ("próxima faixa" running the nowplaying `Alt+N` action), SAPI speech output, the hotkey registering on the user's layout.
+
+## voz, Parakeet + Notetaker (replaces F42's engines)
+
+- **Engine** (`modules/voice/engine.rs`): Whistle and whisper.cpp are gone (`voiceEngine`, `voiceLanguage` dropped; their files are deleted once Parakeet is in). sherpa-onnx v2.0.3 `win-x64-shared-MD-Release-no-tts.tar.bz2` (github.com, size + SHA-256 pinned) is unpacked with Windows' own `tar.exe`; only `sherpa-onnx-offline.exe`, `sherpa-onnx-offline-speaker-diarization.exe` and `onnxruntime.dll` are kept, each hashed before every run. Models from huggingface.co at pinned revisions (upstream's): Parakeet TDT 0.6B v3 int8, pyannote segmentation 3.0, 3D-Speaker CAM++. A run is a child process per take (~1.5 s model load, ~20x real time on CPU): nothing stays in memory between takes (user decision; upstream links sherpa-onnx in). Half a second of silence goes before each piece so Parakeet keeps the spoken language; takes over 28 s are cut at their quietest point.
+- **Silence while you speak** (`hush.rs`, `voiceHush`, default on): other apps' mixer sessions are muted while the microphone is open (not Coucou's own process tree, not one the user muted) and given back after; the muted ids live in `voice\hushed.json` until then, so a crash is undone at the next module start. Never during a Notetaker recording.
+- **Assistant**: `voiceAssistHotkey` now defaults to `Ctrl+Alt+Space`. No wake word (user decision).
+- **Notetaker** (`notes`, TS-only module, `requires: ["voice"]`; Rust in `modules/voice/notes.rs`): `notes_start|stop|list|open|folder_open|retry`, event `notes-state`. Mic (16 kHz mono, Windows converts) and WASAPI loopback of the default output (mix format, downmixed and resampled here) are written as two growing WAVs; the mic is the clock and the PC side is padded with silence when nothing plays. Processing: diarizer on the PC side (else energy spans as "Outros"), energy spans on the mic as "Você", pieces of 28 s at most through Parakeet in batches of 80 files, lines merged, then a sealed `claude -p` (`--tools "" --setting-sources "" --strict-mcp-config --no-session-persistence`, `COUCOU_INTERNAL=1`, empty work dir) writes title, summary, key points and to-dos as JSON. Markdown in `Documents\Coucou\Notas`; the WAVs are deleted only once it is written. Hotkey `notesHotkey` (default `Ctrl+Alt+N`) only while `notes` is on. Auto-stop: 15 min of silence or 4 h.
+- **Not built**: live transcript while recording, echo cancelling (headphones advised), custom dictation key, upstream Flow's dictionary/snippets/clean-up.
+- **Verified here**: the real CLI on synthetic pt-BR/en clips (download unpack, transcription, diarization of two voices, Claude's summary) and a 5 s real capture of mic + loopback. Not verified: a real call through the island, an exclusive-mode output device.
 
 ## TLS roots (reqwest, all modules)
 

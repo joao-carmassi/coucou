@@ -12,25 +12,15 @@ pub fn hotkey(s: &Settings) -> String {
     s.extra.get("voiceHotkey").and_then(Value::as_str).unwrap_or(DEFAULT_HOTKEY).to_string()
 }
 
-/// Languages whisper accepts from us; anything else becomes "auto".
-pub const LANGS: [&str; 7] = ["auto", "pt", "en", "es", "fr", "de", "it"];
-
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum Engine {
-    Whistle,
-    Whisper,
+/// "Silenciar outros apps" while the microphone is open (on unless chosen off).
+pub fn hush(s: &Settings) -> bool {
+    s.extra.get("voiceHush").and_then(Value::as_bool).unwrap_or(true)
 }
 
-pub fn engine(s: &Settings) -> Engine {
-    match s.extra.get("voiceEngine").and_then(Value::as_str) {
-        Some("whisper") => Engine::Whisper,
-        _ => Engine::Whistle,
-    }
-}
-
-pub fn language(s: &Settings) -> &'static str {
-    let v = s.extra.get("voiceLanguage").and_then(Value::as_str).unwrap_or("auto");
-    LANGS.iter().find(|l| **l == v).copied().unwrap_or("auto")
+/// The Notetaker's start/stop hotkey; "" = none. Only registered while the `notes` module is on.
+pub const DEFAULT_NOTES_HOTKEY: &str = "Ctrl+Alt+N";
+pub fn notes_hotkey(s: &Settings) -> String {
+    s.extra.get("notesHotkey").and_then(Value::as_str).unwrap_or(DEFAULT_NOTES_HOTKEY).to_string()
 }
 
 /// "" = no hotkey (the assistant is off).
@@ -90,15 +80,12 @@ mod tests {
     }
 
     #[test]
-    fn engine_and_language_fall_back() {
+    fn hush_is_on_unless_chosen_off() {
         let mut s = Settings::default();
-        assert_eq!((engine(&s), language(&s)), (Engine::Whistle, "auto"));
-        s.extra.insert("voiceEngine".into(), json!("whisper"));
-        s.extra.insert("voiceLanguage".into(), json!("pt"));
-        assert_eq!((engine(&s), language(&s)), (Engine::Whisper, "pt"));
-        s.extra.insert("voiceEngine".into(), json!("x"));
-        s.extra.insert("voiceLanguage".into(), json!("../../evil"));
-        assert_eq!((engine(&s), language(&s)), (Engine::Whistle, "auto"));
+        assert!(hush(&s));
+        s.extra.insert("voiceHush".into(), json!(false));
+        assert!(!hush(&s));
+        assert_eq!(notes_hotkey(&s), "Ctrl+Alt+N");
     }
 
     #[test]

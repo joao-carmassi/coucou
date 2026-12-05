@@ -280,16 +280,16 @@ function forgeCard(id: string): HTMLElement {
   const pr = (p: Record<string, unknown>, accent: string, tag: string) =>
     link(p.url, accent, rows.childElementCount === 0,
       h("span", { class: "int-time", text: tag }),
-      h("span", { class: "int-name", text: `${p.draft ? "[rascunho] " : ""}${String(p.title ?? "")}` }),
+      h("span", { class: "int-name", text: `${p.draft ? "rasc. " : ""}${String(p.title ?? "")}` }),
       h("span", { class: "int-sub", text: String(p.repo ?? "").split("/").pop() ?? "" }));
-  for (const p of review.slice(0, 2)) rows.append(pr(p, "#F5A524", "revisar"));
+  for (const p of review.slice(0, 2)) rows.append(pr(p, "#F5A524", "rev"));
   for (const c of failing.slice(0, 4 - rows.childElementCount)) {
     rows.append(link(c.url, CI_COLOR.failure, rows.childElementCount === 0,
       h("span", { class: "int-time", text: "CI" }),
       h("span", { class: "int-name", text: String(c.repo ?? "") }),
       h("span", { class: "int-sub", text: String(c.branch ?? "") })));
   }
-  for (const p of mine.slice(0, 4 - rows.childElementCount)) rows.append(pr(p, CI_COLOR[String(p.ci)] ?? color, "meu"));
+  for (const p of mine.slice(0, 4 - rows.childElementCount)) rows.append(pr(p, CI_COLOR[String(p.ci)] ?? color, "PR"));
   if (rows.childElementCount === 0) rows.append(empty("Nada aberto nem pendente"));
   const sub = typeof d.login === "string" && d.login ? `@${d.login}` : "Revisões e CI";
   return tileCard(undefined, header(color, name, sub), rows);

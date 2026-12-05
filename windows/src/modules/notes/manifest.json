@@ -1,0 +1,16 @@
+{
+  "id": "notes",
+  "label": "Notetaker",
+  "default": false,
+  "order": 6,
+  "requires": [
+    "voice"
+  ],
+  "settingsDefaults": {
+    "notesHotkey": "Ctrl+Alt+N"
+  },
+  "presets": [
+    "tudo",
+    "vitrine"
+  ]
+}

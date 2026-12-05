@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { IslandApi } from "../../src/core/moduleApi";
 import { bindFlow } from "../../src/modules/voice/flow";
 import { voiceModule } from "../../src/modules/voice";
-import { send, speakHint, Voice } from "../../src/modules/voice/view";
+import { send, Voice } from "../../src/modules/voice/view";
 
 const apiWith = (impl?: (p: string) => Promise<void>) => {
   const asked: string[] = [];
@@ -52,14 +52,6 @@ describe("voice send", () => {
     expect(Voice.note).toBe("negado");
     expect(asked).toContain("redraw");
     expect(Voice.busy).toBe(false);
-  });
-});
-
-describe("voice hint", () => {
-  it("is English-only for the light engine and follows the language for whisper", () => {
-    expect(speakHint("whistle", "pt")).toBe("Fale em inglês");
-    expect(speakHint("whisper", "pt")).toBe("Fale em português");
-    expect(speakHint("whisper", "auto")).toBe("Fale no seu idioma");
   });
 });
 
