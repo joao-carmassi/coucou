@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { IslandApi } from "../../src/core/moduleApi";
 import { bindFlow } from "../../src/modules/voice/flow";
 import { voiceModule } from "../../src/modules/voice";
+import { VoiceBridge } from "../../src/modules/voice/bridge";
 import { send, Voice } from "../../src/modules/voice/view";
 
 const apiWith = (impl?: (p: string) => Promise<void>) => {
@@ -129,13 +130,17 @@ describe("voice assistant", () => {
     off?.();
   });
 
-  it("with no match nothing runs and the card shows the text for Copiar / Enviar", () => {
+  it("with no match no action runs: the text goes to Claude in the background and its answer is shown", () => {
     Voice.reset();
-    const { handlers, run, off } = boot([{ key: "nowplaying.next", title: "Próxima faixa", owner: "nowplaying" }]);
+    const agent = vi.spyOn(VoiceBridge, "voiceAgent").mockResolvedValue();
+    const { handlers, run, notices, off } = boot([{ key: "nowplaying.next", title: "Próxima faixa", owner: "nowplaying" }]);
     handlers["voice-text"]({ text: "abrir o navegador", mode: "assist" });
     expect(run).not.toHaveBeenCalled();
-    expect(Voice.phase).toBe("review");
-    expect(Voice.text).toBe("abrir o navegador");
+    expect(agent).toHaveBeenCalledWith("abrir o navegador");
+    expect(Voice.phase).toBe("none");
+    handlers["voice-agent"]({ ok: true, text: "Abri o navegador." });
+    expect(notices).toContainEqual(expect.objectContaining({ text: "Abri o navegador." }));
+    agent.mockRestore();
     off?.();
   });
 

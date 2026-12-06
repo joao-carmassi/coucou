@@ -98,7 +98,7 @@ export function voiceSettingsSection(ms: ModuleSettings, ui: SettingsUi): { el: 
     h("div", { class: "row" },
       h("label", { text: "Atalho do assistente" }),
       assist,
-      h("span", { class: "hint", text: "Diga o nome de um comando do Coucou (ex.: \"próxima faixa\") e ele é executado. Só roda comandos que os módulos registraram; nada fora dessa lista. Sem correspondência, o texto fica no cartão para você copiar ou enviar. Não há palavra de ativação: o microfone só abre no atalho." }),
+      h("span", { class: "hint", text: "Diga o nome de um comando do Coucou (ex.: \"próxima faixa\") e ele é executado. Sem correspondência, o pedido vai para o Claude Code em segundo plano (sem janela): ele usa só as ferramentas liberadas nas suas permissões do Claude, mais abrir apps, e a resposta aparece na ilha. Não há palavra de ativação: o microfone só abre no atalho." }),
     ),
     h("div", { class: "row" }, h("label", { text: "Falar a confirmação" }), speak, h("span", { class: "hint", text: "Lê em voz alta \"Feito: …\" com a voz padrão do Windows, depois de um comando do assistente." })),
     err,

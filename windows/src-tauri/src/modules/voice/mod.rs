@@ -2,6 +2,7 @@
 // (engine.rs) and shown on a card; "Enviar" (in the UI) launches a Claude session with it. Also home to the
 // Notetaker's recording and processing (notes.rs): the `notes` module is TS-only and needs this one.
 
+pub mod agent;
 pub mod cfg;
 pub mod engine;
 pub mod flow;
@@ -71,10 +72,11 @@ pub fn modules() -> Vec<Box<dyn Module>> {
 }
 
 pub fn handler() -> crate::core::host::Handler {
+    use agent::*;
     use notes::*;
     use voice::*;
     crate::core::host::handler(tauri::generate_handler![
-        voice_start, voice_stop, voice_cancel, voice_model_status, voice_download_model, voice_speak,
+        voice_start, voice_stop, voice_cancel, voice_model_status, voice_download_model, voice_speak, voice_agent,
         notes_start, notes_stop, notes_list, notes_open, notes_folder_open, notes_retry
     ])
 }

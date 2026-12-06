@@ -559,7 +559,7 @@ fn transcript_text(lines: &[Line]) -> String {
     format!("{head}\n[… meio da conversa omitido …]\n{tail}")
 }
 
-fn claude_exe() -> Option<PathBuf> {
+pub(super) fn claude_exe() -> Option<PathBuf> {
     std::env::var_os("USERPROFILE")
         .map(|h| PathBuf::from(h).join(r".local\bin\claude.exe"))
         .filter(|p| p.is_file())
@@ -583,8 +583,13 @@ fn summarize(lines: &[Line], stop: &AtomicBool) -> Result<Summary, String> {
         .stdout(std::process::Stdio::piped())
         .stderr(std::process::Stdio::null())
         .creation_flags(0x0800_0000);
+    let out = run_print(cmd, format!("Transcrição:\n\n{}", transcript_text(lines)), stop)?;
+    parse_summary(&out)
+}
+
+/// Runs a prepared `claude -p` (stdin and stdout piped): writes `prompt`, returns stdout. Killed after 5 min or on `stop`.
+pub(super) fn run_print(mut cmd: std::process::Command, prompt: String, stop: &AtomicBool) -> Result<Vec<u8>, String> {
     let mut child = cmd.spawn().map_err(|e| format!("não consegui abrir o Claude Code: {e}"))?;
-    let prompt = format!("Transcrição:\n\n{}", transcript_text(lines));
     let mut stdin = child.stdin.take();
     let mut stdout = child.stdout.take();
     let out = std::thread::scope(|s| {
@@ -611,7 +616,7 @@ fn summarize(lines: &[Line], stop: &AtomicBool) -> Result<Summary, String> {
         let _ = child.wait();
         reader.join().unwrap_or_default()
     });
-    parse_summary(&out)
+    Ok(out)
 }
 
 /// Pure: `claude -p --output-format json` → its `result`, which holds our JSON (maybe in a code fence).

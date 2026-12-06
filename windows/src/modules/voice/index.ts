@@ -109,12 +109,24 @@ function start(api: IslandApi): Disposer {
           if (api.settings<{ voiceSpeak: boolean }>().voiceSpeak === true) void VoiceBridge.voiceSpeak(done);
           return;
         }
+        // No match: Claude Code does it in the background (agent.rs); the answer comes back as "voice-agent".
+        Voice.phase = "none";
+        Voice.leave();
+        VoiceBridge.voiceAgent(text).then(
+          () => api.island.notice({ text: `Claude: ${text}`, key: "assist", peek: true, ms: 6000 }),
+          (e) => api.island.notice({ text: String(e).replace(/^Error:\s*/, ""), key: "assist", peek: true }),
+        );
+        return;
       }
       Voice.text = text;
       Voice.phase = "review";
       keys(true);
       line();
       show();
+    }),
+    api.listen<{ ok: boolean; text: string }>("voice-agent", ({ text }) => {
+      api.island.notice({ text, key: "assist", peek: true, ms: 10000 });
+      if (api.settings<{ voiceSpeak: boolean }>().voiceSpeak === true) void VoiceBridge.voiceSpeak(text);
     }),
     // Flow: only while its setting is on. A failed take shows its reason on the card.
     bindFlow(api, { line, error: (m) => { Voice.phase = "error"; Voice.note = m; line(); show(); } }),
